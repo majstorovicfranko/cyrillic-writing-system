@@ -1,0 +1,1804 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ScriptBridge: Serbian Latin → Cyrillic</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Inter & JetBrains Mono Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    html, body {
+      height: 100dvh;
+      overscroll-behavior: none;
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    html::-webkit-scrollbar, body::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #12151c;
+      color: #f3f4f6;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Desktop centered vs Mobile strictly top-aligned (zero top gap on mobile) */
+    .app-shell {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+    }
+    .main-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 1rem;
+    }
+    @media (max-width: 640px) {
+      .main-stage {
+        justify-content: flex-start;
+        padding: 0.375rem 0.5rem 0.5rem 0.5rem;
+      }
+    }
+
+    /* Matching preserved column widths across all 3 tiers */
+    .aligned-slot-width {
+      width: clamp(2.15rem, 10.6vw, 3.55rem);
+      flex-shrink: 0;
+    }
+    .blueprint-slot-height {
+      height: clamp(1.95rem, 8.2vw, 2.55rem);
+    }
+    .input-slot-height {
+      height: clamp(2.6rem, 10.6vw, 3.55rem);
+    }
+    .cyrillic-slot-height {
+      height: clamp(2.2rem, 9.5vw, 3.25rem);
+      font-size: clamp(1.5rem, 6.8vw, 2.45rem);
+    }
+
+    .cyrillic-glow {
+      text-shadow: 0 0 12px rgba(255, 255, 255, 0.85), 0 0 22px rgba(96, 165, 250, 0.55);
+    }
+    .amber-error-glow {
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.5);
+    }
+    .cyan-active-ring {
+      box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.45), 0 0 12px rgba(34, 211, 238, 0.2);
+    }
+
+    @keyframes shake-soft {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+    .animate-shake-soft {
+      animation: shake-soft 0.26s ease-in-out;
+    }
+    @keyframes pop-in {
+      0% { transform: scale(0.75); opacity: 0; }
+      70% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop-in {
+      animation: pop-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes float-points {
+      0% { transform: translateY(4px) scale(0.9); opacity: 0; }
+      25% { transform: translateY(0) scale(1.05); opacity: 1; }
+      80% { transform: translateY(-6px) scale(1); opacity: 1; }
+      100% { transform: translateY(-12px) scale(0.95); opacity: 0; }
+    }
+    .animate-float-points {
+      animation: float-points 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes pulse-ring {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.55); }
+      50% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+    }
+    .animate-pulse-node {
+      animation: pulse-ring 2.2s infinite;
+    }
+  </style>
+</head>
+<body class="bg-[#12151c] text-gray-100 antialiased overflow-x-hidden overflow-y-auto">
+
+  <!-- CONTAINER FOR DYNAMICALLY RE-CREATED MOBILE KEYBOARD BRIDGE INPUT -->
+  <div id="mobile-input-mount" aria-hidden="true"></div>
+
+  <!-- ==================== 1. START SCREEN ==================== -->
+  <section id="start-view" class="min-h-[100dvh] flex flex-col justify-between p-4 sm:p-6 max-w-2xl mx-auto">
+    <!-- Top Status Pill Bar -->
+    <div class="flex items-center justify-between gap-2 pt-1">
+      <div class="flex items-center gap-2 bg-[#1a1f2b] border border-gray-800 px-3 py-1.5 rounded-xl text-xs">
+        <span class="text-blue-400 font-bold">★</span>
+        <span class="text-gray-400">Points:</span>
+        <span id="start-points-count" class="font-mono font-bold text-white">0</span>
+      </div>
+      <div class="flex items-center gap-2 bg-[#1a1f2b] border border-gray-800 px-3 py-1.5 rounded-xl text-xs">
+        <span class="text-amber-400">💡</span>
+        <span class="text-gray-400">Jokers:</span>
+        <span id="start-jokers-count" class="font-mono font-bold text-amber-300">5</span>
+      </div>
+    </div>
+
+    <!-- Center Hero & Navigation Buttons -->
+    <div class="my-auto py-6 flex flex-col items-center text-center">
+      <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 flex items-center justify-center text-4xl sm:text-5xl font-extrabold text-white shadow-2xl shadow-blue-500/30 border border-blue-400/30 mb-5">
+        Љ
+      </div>
+      <span class="text-[11px] font-mono uppercase tracking-widest text-blue-400 bg-blue-500/10 border border-blue-500/25 px-3 py-1 rounded-full mb-3">
+        Serbian Latin → Cyrillic
+      </span>
+      <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white mb-2">
+        ScriptBridge
+      </h1>
+      <p class="text-xs sm:text-sm text-gray-400 max-w-md mb-8">
+        Bridge the gap between spoken heritage fluency and active dual-script literacy through real-time transliteration.
+      </p>
+
+      <!-- Main Menu Navigation Stack -->
+      <div class="w-full max-w-xs flex flex-col gap-3">
+        <button
+          id="nav-levels-btn"
+          type="button"
+          class="w-full py-3.5 px-6 rounded-2xl font-extrabold text-base bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-blue-600/30 border border-blue-400/30 active:scale-[0.98] transition cursor-pointer flex items-center justify-center gap-2.5"
+        >
+          <span>🗺️</span>
+          <span>Levels</span>
+        </button>
+
+        <button
+          id="nav-store-btn"
+          type="button"
+          class="w-full py-3 px-6 rounded-2xl font-bold text-sm sm:text-base bg-[#1a1f2b] hover:bg-[#222838] text-gray-100 border border-gray-700/80 hover:border-amber-500/50 active:scale-[0.98] transition cursor-pointer flex items-center justify-between"
+        >
+          <span class="flex items-center gap-2.5">
+            <span>🛒</span>
+            <span>Store</span>
+          </span>
+          <span id="start-store-badge" class="text-xs font-mono font-bold px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            5 Jokers
+          </span>
+        </button>
+
+        <button
+          id="nav-settings-btn"
+          type="button"
+          class="w-full py-3 px-6 rounded-2xl font-bold text-sm sm:text-base bg-[#1a1f2b] hover:bg-[#222838] text-gray-100 border border-gray-700/80 hover:border-blue-500/50 active:scale-[0.98] transition cursor-pointer flex items-center gap-2.5"
+        >
+          <span>⚙️</span>
+          <span>Settings</span>
+        </button>
+
+        <button
+          id="nav-credits-btn"
+          type="button"
+          class="w-full py-3 px-6 rounded-2xl font-bold text-sm sm:text-base bg-[#1a1f2b] hover:bg-[#222838] text-gray-300 hover:text-white border border-gray-800 hover:border-gray-700 active:scale-[0.98] transition cursor-pointer flex items-center gap-2.5"
+        >
+          <span>📜</span>
+          <span>Credits</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="text-center text-[11px] text-gray-500 font-mono pb-1">
+      Dual-Script Learning Prototype
+    </div>
+  </section>
+
+  <!-- ==================== 2. LEVELS PATH SCREEN (BOTTOM TO TOP) ==================== -->
+  <section id="levels-view" class="hidden min-h-[100dvh] flex flex-col bg-[#12151c]">
+    <!-- Sticky Header -->
+    <header class="w-full border-b border-gray-800/90 bg-[#1a1f2b]/95 backdrop-blur-md sticky top-0 z-40 px-3 sm:px-5 py-2.5">
+      <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+        <button
+          id="levels-back-btn"
+          type="button"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#12151c] hover:bg-gray-800 border border-gray-700/80 text-xs sm:text-sm font-semibold text-gray-200 transition cursor-pointer"
+        >
+          <span>←</span>
+          <span>Menu</span>
+        </button>
+
+        <div class="text-center">
+          <h2 class="text-sm sm:text-base font-extrabold text-white tracking-tight">Learning Path</h2>
+          <p class="text-[10px] text-gray-400 font-mono">Climb from bottom to top</p>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1 bg-[#12151c] px-2.5 py-1.5 rounded-xl border border-gray-800 text-xs">
+            <span class="text-blue-400 font-bold">★</span>
+            <span id="levels-points-count" class="font-mono font-bold text-white">0</span>
+          </div>
+          <button
+            id="unlock-all-levels-btn"
+            type="button"
+            class="text-[10px] font-mono px-2 py-1.5 rounded-xl bg-[#12151c] hover:bg-gray-800 border border-gray-800 text-gray-400 hover:text-blue-300 transition cursor-pointer"
+            title="Unlock all levels for preview"
+          >
+            Unlock All
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Scrollable Winding Path Container (Bottom = Level 1, Top = Summit Level) -->
+    <div id="levels-scroll-container" class="flex-1 overflow-y-auto no-scrollbar px-4 py-8">
+      <div class="max-w-md mx-auto relative">
+        <!-- Summit Crown Banner at the Top -->
+        <div class="text-center mb-6">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold">
+            <span>👑</span>
+            <span>Cyrillic Mastery Summit</span>
+          </span>
+        </div>
+
+        <!-- Relative Path Stage -->
+        <div id="levels-path-stage" class="relative w-full py-4">
+          <!-- Winding SVG Path connecting nodes bottom-to-top -->
+          <svg id="levels-path-svg" class="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none"></svg>
+          <!-- Level Nodes injected from bottom to top -->
+          <div id="levels-nodes-container" class="relative z-10 flex flex-col-reverse gap-14 py-4"></div>
+        </div>
+
+        <!-- Start Base Banner at the Bottom -->
+        <div class="text-center mt-4">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-mono">
+            <span>▲</span>
+            <span>Start Here · Level 1</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 3. STORE SCREEN ==================== -->
+  <section id="store-view" class="hidden min-h-[100dvh] flex flex-col bg-[#12151c]">
+    <header class="w-full border-b border-gray-800/90 bg-[#1a1f2b]/95 backdrop-blur-md sticky top-0 z-40 px-3 sm:px-5 py-2.5">
+      <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+        <button
+          id="store-back-btn"
+          type="button"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#12151c] hover:bg-gray-800 border border-gray-700/80 text-xs sm:text-sm font-semibold text-gray-200 transition cursor-pointer"
+        >
+          <span>←</span>
+          <span>Menu</span>
+        </button>
+
+        <h2 class="text-sm sm:text-base font-extrabold text-white tracking-tight">Joker Store</h2>
+
+        <div class="flex items-center gap-1.5 bg-[#12151c] px-3 py-1.5 rounded-xl border border-gray-800 text-xs">
+          <span class="text-blue-400 font-bold">★</span>
+          <span id="store-points-count" class="font-mono font-bold text-white">0</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="flex-1 max-w-xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-4">
+      <!-- Current Joker Inventory & Welcome Gift Banner -->
+      <div class="bg-gradient-to-br from-[#1a1f2b] to-[#161c28] border border-amber-500/35 rounded-2xl p-4 sm:p-5 shadow-xl">
+        <div class="flex items-center justify-between gap-3 mb-2">
+          <div class="flex items-center gap-3">
+            <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-2xl">
+              💡
+            </div>
+            <div>
+              <h3 class="text-base sm:text-lg font-extrabold text-white">Your Joker Inventory</h3>
+              <p class="text-xs text-emerald-300 font-medium">
+                🎁 Includes 5 free welcome gift jokers!
+              </p>
+            </div>
+          </div>
+          <div class="text-right">
+            <span id="store-jokers-count" class="text-2xl sm:text-3xl font-mono font-extrabold text-amber-300">5</span>
+            <span class="block text-[10px] uppercase tracking-wider text-gray-400">Available</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Purchasable Item Card: Instant Word Reveal Joker -->
+      <div class="bg-[#1a1f2b] border border-[#2a3142] rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col justify-between gap-4">
+        <div class="flex items-start gap-3.5">
+          <div class="w-12 h-12 rounded-2xl bg-blue-500/15 border border-blue-500/40 flex items-center justify-center text-2xl shrink-0">
+            ✨
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h4 class="text-base font-extrabold text-white">Instant Solution Joker</h4>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                In-Level Power-Up
+              </span>
+            </div>
+            <p class="text-xs sm:text-sm text-gray-300 mt-1 leading-relaxed">
+              Stuck on a tricky word inside a level? Activate a Joker to instantly reveal the full Latin input and Cyrillic transliteration without losing your streak.
+            </p>
+            <p class="text-[11px] text-gray-400 mt-1.5">
+              First 5 jokers are a gift. Every additional joker costs <span class="text-white font-mono font-bold">2,500 points</span>.
+            </p>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-gray-800 flex items-center justify-between gap-3">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider text-gray-400 block">Price per Joker</span>
+            <span class="text-sm sm:text-base font-mono font-extrabold text-blue-400">★ 2,500 Points</span>
+          </div>
+
+          <button
+            id="buy-joker-btn"
+            type="button"
+            class="px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-gray-950 shadow-lg shadow-amber-500/20"
+          >
+            Buy +1 Joker (2,500 pts)
+          </button>
+        </div>
+
+        <p id="store-feedback-msg" class="text-xs font-medium text-center min-h-[1rem] text-emerald-400"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. SETTINGS SCREEN ==================== -->
+  <section id="settings-view" class="hidden min-h-[100dvh] flex flex-col bg-[#12151c]">
+    <header class="w-full border-b border-gray-800/90 bg-[#1a1f2b]/95 backdrop-blur-md sticky top-0 z-40 px-3 sm:px-5 py-2.5">
+      <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+        <button
+          id="settings-back-btn"
+          type="button"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#12151c] hover:bg-gray-800 border border-gray-700/80 text-xs sm:text-sm font-semibold text-gray-200 transition cursor-pointer"
+        >
+          <span>←</span>
+          <span>Menu</span>
+        </button>
+
+        <h2 class="text-sm sm:text-base font-extrabold text-white tracking-tight">Settings</h2>
+
+        <div class="w-16"></div>
+      </div>
+    </header>
+
+    <div class="flex-1 max-w-xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-3.5">
+      <!-- Setting 1: Phonetic Blueprint -->
+      <div class="bg-[#1a1f2b] border border-[#2a3142] rounded-2xl p-4 flex items-center justify-between gap-4">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-white">Phonetic Blueprint</h3>
+          <p class="text-xs text-gray-400 mt-0.5">
+            Show simplified pronunciation scaffolding tiles above the Latin input slots.
+          </p>
+        </div>
+        <button
+          id="setting-blueprint-toggle"
+          type="button"
+          class="px-4 py-2 rounded-xl font-mono font-bold text-xs border transition cursor-pointer shrink-0 bg-blue-600/20 border-blue-500 text-blue-300"
+        >
+          ON
+        </button>
+      </div>
+
+      <!-- Setting 2: Sound Effects -->
+      <div class="bg-[#1a1f2b] border border-[#2a3142] rounded-2xl p-4 flex items-center justify-between gap-4">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-white">Sound Effects</h3>
+          <p class="text-xs text-gray-400 mt-0.5">
+            Play audio chimes for correct keystrokes, soft errors, and word completions.
+          </p>
+        </div>
+        <button
+          id="setting-sound-toggle"
+          type="button"
+          class="px-4 py-2 rounded-xl font-mono font-bold text-xs border transition cursor-pointer shrink-0 bg-blue-600/20 border-blue-500 text-blue-300"
+        >
+          ON
+        </button>
+      </div>
+
+      <!-- Setting 3: First-Time Level Element Explanation -->
+      <div class="bg-[#1a1f2b] border border-[#2a3142] rounded-2xl p-4 flex items-center justify-between gap-4">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-white">Level Element Explanation</h3>
+          <p class="text-xs text-gray-400 mt-0.5">
+            Show a walkthrough explaining the Phonetic Blueprint, Latin Input, and Real-Time Cyrillic the next time you enter a level.
+          </p>
+        </div>
+        <button
+          id="setting-tutorial-toggle"
+          type="button"
+          class="px-4 py-2 rounded-xl font-mono font-bold text-xs border transition cursor-pointer shrink-0 bg-blue-600/20 border-blue-500 text-blue-300"
+        >
+          ON
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 5. CREDITS SCREEN (PLACEHOLDER) ==================== -->
+  <section id="credits-view" class="hidden min-h-[100dvh] flex flex-col bg-[#12151c]">
+    <header class="w-full border-b border-gray-800/90 bg-[#1a1f2b]/95 backdrop-blur-md sticky top-0 z-40 px-3 sm:px-5 py-2.5">
+      <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+        <button
+          id="credits-back-btn"
+          type="button"
+          class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#12151c] hover:bg-gray-800 border border-gray-700/80 text-xs sm:text-sm font-semibold text-gray-200 transition cursor-pointer"
+        >
+          <span>←</span>
+          <span>Menu</span>
+        </button>
+
+        <h2 class="text-sm sm:text-base font-extrabold text-white tracking-tight">Credits</h2>
+
+        <div class="w-16"></div>
+      </div>
+    </header>
+
+    <div class="flex-1 max-w-xl w-full mx-auto p-4 sm:p-6 flex flex-col items-center justify-center text-center">
+      <div class="bg-[#1a1f2b] border border-[#2a3142] rounded-2xl p-6 sm:p-8 w-full shadow-xl">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 mx-auto flex items-center justify-center text-2xl font-extrabold text-white mb-4 shadow-lg shadow-blue-500/20">
+          Љ
+        </div>
+        <h3 class="text-lg sm:text-xl font-extrabold text-white mb-2">ScriptBridge · Credits</h3>
+        <p class="text-xs sm:text-sm text-gray-400 mb-6">
+          [Placeholder for project credits, course details, instructional design attributions, and acknowledgments.]
+        </p>
+
+        <div class="space-y-3 text-left bg-[#12151c] border border-gray-800 rounded-xl p-4 text-xs">
+          <div class="flex justify-between gap-2 border-b border-gray-800/80 pb-2">
+            <span class="text-gray-400">Concept & Design</span>
+            <span class="text-gray-200 font-semibold">[Author / Designer Placeholder]</span>
+          </div>
+          <div class="flex justify-between gap-2 border-b border-gray-800/80 pb-2">
+            <span class="text-gray-400">Course / Seminar</span>
+            <span class="text-gray-200 font-semibold">[University / Seminar Placeholder]</span>
+          </div>
+          <div class="flex justify-between gap-2">
+            <span class="text-gray-400">Audio & UI</span>
+            <span class="text-gray-200 font-semibold">[Synthesized Web Audio & Tailwind UI]</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 6. ACTIVE LEVEL SCREEN (UNCHANGED LEVEL DESIGN) ==================== -->
+  <div id="level-view" class="hidden app-shell">
+    <!-- COMPACT TOP HUD -->
+    <header class="w-full border-b border-gray-800/90 bg-[#1a1f2b]/95 backdrop-blur-md sticky top-0 z-40 px-2.5 sm:px-4 py-1.5 sm:py-2">
+      <div class="max-w-3xl mx-auto flex items-center justify-between gap-1.5 sm:gap-2">
+        <!-- Back to Levels + Brand & Word Progress Indicator -->
+        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <button
+            id="level-back-to-path-btn"
+            type="button"
+            class="px-2 py-1 rounded-xl bg-[#12151c] hover:bg-gray-800 border border-gray-700/80 text-xs font-bold text-gray-300 hover:text-white transition cursor-pointer shrink-0"
+            title="Back to Levels Path"
+          >
+            ← Levels
+          </button>
+          <div class="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 hidden sm:flex items-center justify-center text-sm sm:text-lg font-extrabold text-white shadow-md shadow-blue-500/20 shrink-0">
+            Љ
+          </div>
+          <div class="leading-tight truncate">
+            <h1 class="text-xs sm:text-base font-bold tracking-tight text-white flex items-center gap-1.5">
+              <span id="active-level-title">Level 1</span>
+              <span class="hidden md:inline-block text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30 font-mono">
+                Serbian Latin → Cyrillic
+              </span>
+            </h1>
+            <span id="word-progress-indicator" class="text-[11px] font-mono font-medium text-gray-400">
+              Word 1 / 12
+            </span>
+          </div>
+        </div>
+
+        <!-- HUD Controls: Points, Streak, Blueprint Toggle, Sound Toggle -->
+        <div class="flex items-center gap-1 sm:gap-2 text-xs shrink-0">
+          <!-- Points Counter -->
+          <div class="relative flex items-center gap-1 bg-[#12151c] px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border border-gray-800" title="Total Points">
+            <span class="text-blue-400 font-bold">★</span>
+            <span class="text-gray-400 hidden sm:inline">Points</span>
+            <span id="points-count" class="font-mono font-bold text-white">0</span>
+            <span id="points-delta-badge" class="hidden absolute -bottom-6 right-0 text-xs font-mono font-extrabold text-emerald-400 bg-[#12151c] border border-emerald-500/40 px-1.5 py-0.5 rounded-md shadow-lg pointer-events-none z-50">
+              +100
+            </span>
+          </div>
+
+          <!-- Streak Counter -->
+          <div class="flex items-center gap-1 bg-[#12151c] px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border border-gray-800" title="Error-Free Streak">
+            <span class="text-amber-400">🔥</span>
+            <span class="text-gray-400 hidden sm:inline">Streak</span>
+            <span id="streak-count" class="font-mono font-bold text-white">0</span>
+          </div>
+
+          <!-- Blueprint: ON/OFF Toggle -->
+          <button
+            id="toggle-blueprint-btn"
+            type="button"
+            class="flex items-center gap-1 font-semibold bg-[#12151c] hover:bg-gray-800 border border-gray-700/80 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl transition-all cursor-pointer text-[11px] sm:text-xs"
+            title="Toggle Phonetic Blueprint"
+          >
+            <svg id="eye-open-icon" class="w-3.5 h-3.5 text-blue-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+            </svg>
+            <svg id="eye-closed-icon" class="w-3.5 h-3.5 text-gray-400 hidden shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
+            </svg>
+            <span id="blueprint-toggle-label">Blueprint: ON</span>
+          </button>
+
+          <!-- Sound Toggle -->
+          <button
+            id="mute-btn"
+            type="button"
+            class="p-1.5 rounded-xl bg-[#12151c] hover:bg-gray-800 border border-gray-700/80 text-gray-300 transition-all cursor-pointer"
+            title="Toggle Sound Effects"
+            aria-label="Toggle Sound Effects"
+          >
+            <svg id="sound-on-icon" class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+            </svg>
+            <svg id="sound-off-icon" class="w-3.5 h-3.5 text-gray-500 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="main-stage max-w-3xl w-full mx-auto">
+
+      <!-- MAIN TRANSLITERATION CARD (Tap anywhere to focus mobile keyboard) -->
+      <div id="interactive-card" class="bg-[#1a1f2b] border border-[#2a3142] rounded-2xl p-2.5 sm:p-5 shadow-2xl relative select-none">
+
+        <!-- ENGLISH-ONLY PROMPT BANNER -->
+        <div class="w-full bg-[#12151c] border border-gray-800 rounded-xl py-1.5 sm:py-2.5 px-3 text-center mb-2 sm:mb-3.5">
+          <h2 id="prompt-word" class="text-base sm:text-2xl font-extrabold text-white tracking-tight leading-snug">
+            English Prompt: "Love"
+          </h2>
+        </div>
+
+        <!-- TIER 1: PHONETIC BLUEPRINT (Unnumbered header, completely hidden when OFF) -->
+        <div id="blueprint-section" class="mb-2 sm:mb-3.5">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+              PHONETIC BLUEPRINT
+            </span>
+          </div>
+
+          <div id="blueprint-tiles-container" class="flex flex-nowrap items-center justify-center gap-1 sm:gap-2 overflow-x-auto overflow-y-hidden no-scrollbar py-0.5">
+            <!-- Aligned phonetic slots injected dynamically -->
+          </div>
+        </div>
+
+        <!-- TIER 2: LATIN INPUT (Unnumbered header, underscore placeholders + centered "2x" beneath digraphs) -->
+        <div class="mb-2 sm:mb-3.5">
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              LATIN INPUT
+            </span>
+            <span id="soft-error-message" class="text-[10px] sm:text-[11px] font-medium text-amber-400 truncate"></span>
+          </div>
+
+          <div id="latin-slots-container" class="flex flex-nowrap items-center justify-center gap-1 sm:gap-2 overflow-x-auto overflow-y-hidden no-scrollbar py-0.5">
+            <!-- Aligned preserved Latin input slots injected dynamically -->
+          </div>
+        </div>
+
+        <!-- TIER 3: REAL-TIME CYRILLIC (Unnumbered header, clean open glowing display aligned with Latin slots) -->
+        <div class="mb-2 sm:mb-3.5">
+          <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 mb-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+            REAL-TIME CYRILLIC
+          </span>
+
+          <div class="py-1 sm:py-1.5 px-1 sm:px-2 overflow-hidden">
+            <div id="cyrillic-output-container" class="flex flex-nowrap items-center justify-center gap-1 sm:gap-2 overflow-x-auto overflow-y-hidden no-scrollbar">
+              <!-- Aligned open glowing Cyrillic glyphs injected dynamically -->
+            </div>
+          </div>
+        </div>
+
+        <!-- COMPACT QUICK-INSERT BAR FOR SERBIAN SPECIAL CHARACTERS & DIGRAPHS -->
+        <div class="mb-2.5 sm:mb-4 pt-2 border-t border-gray-800/70">
+          <div class="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5" id="quick-insert-bar">
+            <button type="button" data-insert="č" class="quick-char-btn px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-[#12151c] hover:bg-amber-500/15 active:scale-95 border border-gray-700/90 hover:border-amber-500/60 text-gray-100 font-mono font-bold text-xs sm:text-sm transition cursor-pointer">
+              č <span class="text-[10px] text-gray-400 font-normal">(Ч)</span>
+            </button>
+            <button type="button" data-insert="ć" class="quick-char-btn px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-[#12151c] hover:bg-amber-500/15 active:scale-95 border border-gray-700/90 hover:border-amber-500/60 text-gray-100 font-mono font-bold text-xs sm:text-sm transition cursor-pointer">
+              ć <span class="text-[10px] text-gray-400 font-normal">(Ћ)</span>
+            </button>
+            <button type="button" data-insert="š" class="quick-char-btn px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-[#12151c] hover:bg-amber-500/15 active:scale-95 border border-gray-700/90 hover:border-amber-500/60 text-gray-100 font-mono font-bold text-xs sm:text-sm transition cursor-pointer">
+              š <span class="text-[10px] text-gray-400 font-normal">(Ш)</span>
+            </button>
+            <button type="button" data-insert="ž" class="quick-char-btn px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-[#12151c] hover:bg-amber-500/15 active:scale-95 border border-gray-700/90 hover:border-amber-500/60 text-gray-100 font-mono font-bold text-xs sm:text-sm transition cursor-pointer">
+              ž <span class="text-[10px] text-gray-400 font-normal">(Ж)</span>
+            </button>
+            <button type="button" data-insert="đ" class="quick-char-btn px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-[#12151c] hover:bg-amber-500/15 active:scale-95 border border-gray-700/90 hover:border-amber-500/60 text-gray-100 font-mono font-bold text-xs sm:text-sm transition cursor-pointer">
+              đ <span class="text-[10px] text-gray-400 font-normal">(Ђ)</span>
+            </button>
+
+            <div class="w-px h-4 sm:h-5 bg-gray-800 mx-0.5"></div>
+
+            <button type="button" data-insert="lj" class="quick-char-btn px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-blue-950/40 hover:bg-blue-600/25 active:scale-95 border border-blue-700/60 hover:border-blue-400 text-blue-200 font-mono font-bold text-xs sm:text-sm transition cursor-pointer">
+              lj <span class="text-[10px] text-blue-400 font-normal">(Љ)</span>
+            </button>
+            <button type="button" data-insert="nj" class="quick-char-btn px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-blue-950/40 hover:bg-blue-600/25 active:scale-95 border border-blue-700/60 hover:border-blue-400 text-blue-200 font-mono font-bold text-xs sm:text-sm transition cursor-pointer">
+              nj <span class="text-[10px] text-blue-400 font-normal">(Њ)</span>
+            </button>
+            <button type="button" data-insert="dž" class="quick-char-btn px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-blue-950/40 hover:bg-blue-600/25 active:scale-95 border border-blue-700/60 hover:border-blue-400 text-blue-200 font-mono font-bold text-xs sm:text-sm transition cursor-pointer">
+              dž <span class="text-[10px] text-blue-400 font-normal">(Џ)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- CLEAN VISUAL PROGRESS BAR & ACTION BUTTONS (Skip + Next word) -->
+        <div class="pt-2 border-t border-gray-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-4">
+          <!-- Clean Visual Progress Bar -->
+          <div class="w-full sm:flex-1">
+            <div class="w-full h-2.5 bg-[#12151c] rounded-full overflow-hidden p-0.5 border border-gray-800">
+              <div id="progress-bar" class="h-full bg-gradient-to-r from-amber-500 via-blue-500 to-emerald-400 rounded-full transition-all duration-300 w-0"></div>
+            </div>
+          </div>
+
+          <!-- Action Buttons: Joker Reveal, Skip & Next word -->
+          <div class="w-full sm:w-auto flex items-center justify-end gap-2">
+            <button
+              id="use-joker-btn"
+              type="button"
+              class="px-3 py-1.5 sm:py-2 rounded-xl font-bold text-xs sm:text-sm bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 transition cursor-pointer flex items-center gap-1 shrink-0"
+              title="Use a Joker to reveal the word solution instantly"
+            >
+              <span>💡</span>
+              <span id="level-joker-count">5</span>
+            </button>
+            <button
+              id="skip-btn"
+              type="button"
+              class="flex-1 sm:flex-initial px-4 py-1.5 sm:py-2 rounded-xl font-semibold text-xs sm:text-sm bg-[#12151c] hover:bg-gray-800 text-gray-300 hover:text-white border border-gray-700/80 transition cursor-pointer"
+            >
+              Skip
+            </button>
+            <button
+              id="next-word-btn"
+              type="button"
+              disabled
+              class="flex-1 sm:flex-initial px-5 py-1.5 sm:py-2 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 bg-gray-800/80 text-gray-500 border border-gray-700/50 cursor-not-allowed"
+            >
+              Next word
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- FIRST-TIME LEVEL ELEMENT EXPLANATION OVERLAY -->
+  <div id="level-tutorial-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#1a1f2b] border border-blue-500/40 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl animate-pop-in">
+      <div class="flex items-center gap-2.5 mb-3">
+        <div class="w-9 h-9 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-lg">
+          🧭
+        </div>
+        <div>
+          <h3 class="text-base sm:text-lg font-extrabold text-white">How This Level Works</h3>
+          <p class="text-[11px] text-gray-400">Quick guide to the three rows on your screen</p>
+        </div>
+      </div>
+
+      <div class="space-y-3 mb-5 text-left">
+        <!-- 1. Phonetic Blueprint -->
+        <div class="bg-[#12151c] border border-blue-500/30 rounded-xl p-3">
+          <div class="flex items-center gap-2 text-xs font-extrabold text-blue-300 uppercase tracking-wider mb-1">
+            <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+            <span>1. Phonetic Blueprint</span>
+          </div>
+          <p class="text-xs text-gray-300 leading-relaxed">
+            Shows the simplified pronunciation of the Serbian target word (e.g. <span class="font-mono text-blue-200">[ly] [oo] [b] [ah] [v]</span>) so you can sound out the word without guessing. You can toggle this off anytime for a harder challenge.
+          </p>
+        </div>
+
+        <!-- 2. Latin Input -->
+        <div class="bg-[#12151c] border border-amber-500/30 rounded-xl p-3">
+          <div class="flex items-center gap-2 text-xs font-extrabold text-amber-300 uppercase tracking-wider mb-1">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span>2. Latin Input</span>
+          </div>
+          <p class="text-xs text-gray-300 leading-relaxed">
+            Type the Serbian word using familiar Latin letters (<span class="font-mono text-gray-200">_ _ _</span>). Slots labeled <span class="font-mono font-bold text-blue-300">2x</span> require a 2-letter digraph (<span class="font-mono text-gray-200">lj, nj, dž</span>). Mistyped letters flash softly in amber without blocking you.
+          </p>
+        </div>
+
+        <!-- 3. Real-Time Cyrillic -->
+        <div class="bg-[#12151c] border border-gray-600/50 rounded-xl p-3">
+          <div class="flex items-center gap-2 text-xs font-extrabold text-white uppercase tracking-wider mb-1">
+            <span class="w-2 h-2 rounded-full bg-white"></span>
+            <span>3. Real-Time Cyrillic</span>
+          </div>
+          <p class="text-xs text-gray-300 leading-relaxed">
+            Automatically transliterates each valid Latin letter or digraph into glowing Serbian Cyrillic (<span class="font-bold text-white">Љ у б а в</span>) right beneath your input—letting you master Cyrillic reading and writing without needing a Cyrillic keyboard.
+          </p>
+        </div>
+      </div>
+
+      <button
+        id="dismiss-tutorial-btn"
+        type="button"
+        class="w-full py-2.5 rounded-xl font-bold text-sm bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-blue-500/25 transition cursor-pointer"
+      >
+        Got It, Start Level!
+      </button>
+    </div>
+  </div>
+
+  <!-- SESSION COMPLETE SUMMARY MODAL -->
+  <div id="session-complete-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#1a1f2b] border border-blue-500/40 rounded-2xl max-w-md w-full p-6 text-center shadow-2xl animate-pop-in">
+      <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 mx-auto flex items-center justify-center text-2xl font-extrabold text-white mb-3 shadow-lg shadow-blue-500/30">
+        Љ
+      </div>
+      <h3 id="modal-title" class="text-lg sm:text-xl font-extrabold text-white mb-1.5">All 12 Words Completed!</h3>
+      <p id="modal-subtitle" class="text-xs sm:text-sm text-gray-300 mb-3">
+        You have completed the full Serbian Latin-to-Cyrillic transliteration sequence.
+      </p>
+
+      <!-- Special Flawless Bunch Bonus Banner -->
+      <div id="perfect-run-banner" class="hidden mb-4 rounded-xl bg-gradient-to-r from-amber-500/20 via-emerald-500/20 to-blue-500/20 border border-amber-400/50 px-3.5 py-2.5 text-center shadow-inner">
+        <div class="text-xs sm:text-sm font-extrabold text-amber-300 tracking-tight">
+          Congratulations! You got all 12 words right in a single run!
+        </div>
+        <div class="text-[11px] sm:text-xs font-mono font-bold text-emerald-300 mt-0.5">
+          +500 Additional Points Added to Your Tally!
+        </div>
+      </div>
+
+      <div class="bg-[#12151c] border border-gray-800 rounded-xl p-3 mb-4 flex justify-around">
+        <div>
+          <span class="text-[11px] text-gray-400 block">Total Points</span>
+          <span id="modal-points" class="text-lg font-mono font-bold text-blue-400">0</span>
+        </div>
+        <div class="w-px bg-gray-800"></div>
+        <div>
+          <span class="text-[11px] text-gray-400 block">Current Streak</span>
+          <span id="modal-streak" class="text-lg font-mono font-bold text-amber-400">0</span>
+        </div>
+      </div>
+
+      <p class="text-sm sm:text-base font-bold text-white mb-3">
+        Do you want to play again?
+      </p>
+
+      <div class="flex flex-col sm:flex-row gap-2">
+        <button
+          id="modal-levels-btn"
+          type="button"
+          class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-[#12151c] hover:bg-gray-800 text-gray-200 border border-gray-700 transition cursor-pointer"
+        >
+          Back to Levels
+        </button>
+        <button
+          id="restart-session-btn"
+          type="button"
+          class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-lg shadow-blue-500/25 transition cursor-pointer"
+        >
+          Yes, Play Again
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APPLICATION LOGIC -->
+  <script>
+    /**
+     * Multi-Level Curriculum (Bottom-to-Top Path):
+     * Level 1 contains the exact 12-word foundational curriculum.
+     * Levels 2-5 expand vocabulary progressively up the path.
+     */
+    const LEVELS = [
+      {
+        id: 1,
+        title: 'Level 1',
+        subtitle: 'Foundations & Digraphs',
+        words: [
+          { en: 'Love', phonetic: ['ly', 'oo', 'b', 'ah', 'v'], latinTarget: ['lj', 'u', 'b', 'a', 'v'], cyrillicTarget: ['Љ', 'у', 'б', 'а', 'в'] },
+          { en: 'Water', phonetic: ['v', 'oh', 'd', 'ah'], latinTarget: ['v', 'o', 'd', 'a'], cyrillicTarget: ['в', 'о', 'д', 'а'] },
+          { en: 'Sun', phonetic: ['s', 'oo', 'n', 'ts', 'eh'], latinTarget: ['s', 'u', 'n', 'c', 'e'], cyrillicTarget: ['с', 'у', 'н', 'ц', 'е'] },
+          { en: 'House', phonetic: ['k', 'oo', 'tch', 'ah'], latinTarget: ['k', 'u', 'ć', 'a'], cyrillicTarget: ['к', 'у', 'ћ', 'а'] },
+          { en: 'Pocket', phonetic: ['j', 'eh', 'p'], latinTarget: ['dž', 'e', 'p'], cyrillicTarget: ['џ', 'е', 'п'] },
+          { en: 'Horse', phonetic: ['k', 'oh', 'ny'], latinTarget: ['k', 'o', 'nj'], cyrillicTarget: ['к', 'о', 'њ'] },
+          { en: 'School', phonetic: ['sh', 'k', 'oh', 'l', 'ah'], latinTarget: ['š', 'k', 'o', 'l', 'a'], cyrillicTarget: ['ш', 'к', 'о', 'л', 'а'] },
+          { en: 'Life', phonetic: ['zh', 'ee', 'v', 'oh', 't'], latinTarget: ['ž', 'i', 'v', 'o', 't'], cyrillicTarget: ['ж', 'и', 'в', 'о', 'т'] },
+          { en: 'Field', phonetic: ['ny', 'ee', 'v', 'ah'], latinTarget: ['nj', 'i', 'v', 'a'], cyrillicTarget: ['њ', 'и', 'в', 'а'] },
+          { en: 'Person', phonetic: ['ch', 'oh', 'v', 'eh', 'k'], latinTarget: ['č', 'o', 'v', 'e', 'k'], cyrillicTarget: ['ч', 'о', 'в', 'е', 'к'] },
+          { en: 'Chocolate', phonetic: ['ch', 'oh', 'k', 'oh', 'l', 'ah', 'd', 'ah'], latinTarget: ['č', 'o', 'k', 'o', 'l', 'a', 'd', 'a'], cyrillicTarget: ['ч', 'о', 'к', 'о', 'л', 'а', 'д', 'а'] },
+          { en: 'Lily of the valley', phonetic: ['dj', 'oo', 'r', 'dj', 'eh', 'v', 'ah', 'k'], latinTarget: ['đ', 'u', 'r', 'đ', 'e', 'v', 'a', 'k'], cyrillicTarget: ['ђ', 'у', 'р', 'ђ', 'е', 'в', 'а', 'к'] }
+        ]
+      },
+      {
+        id: 2,
+        title: 'Level 2',
+        subtitle: 'Everyday Objects',
+        words: [
+          { en: 'Bread', phonetic: ['h', 'l', 'eh', 'b'], latinTarget: ['h', 'l', 'e', 'b'], cyrillicTarget: ['х', 'л', 'е', 'б'] },
+          { en: 'Book', phonetic: ['k', 'ny', 'ee', 'g', 'ah'], latinTarget: ['k', 'nj', 'i', 'g', 'a'], cyrillicTarget: ['к', 'њ', 'и', 'г', 'а'] },
+          { en: 'Key', phonetic: ['k', 'ly', 'oo', 'ch'], latinTarget: ['k', 'lj', 'u', 'č'], cyrillicTarget: ['к', 'љ', 'у', 'ч'] },
+          { en: 'City', phonetic: ['g', 'r', 'ah', 'd'], latinTarget: ['g', 'r', 'a', 'd'], cyrillicTarget: ['г', 'р', 'а', 'д'] },
+          { en: 'Window', phonetic: ['p', 'r', 'oh', 'z', 'oh', 'r'], latinTarget: ['p', 'r', 'o', 'z', 'o', 'r'], cyrillicTarget: ['п', 'р', 'о', 'з', 'о', 'р'] },
+          { en: 'Apple', phonetic: ['y', 'ah', 'b', 'oo', 'k', 'ah'], latinTarget: ['j', 'a', 'b', 'u', 'k', 'a'], cyrillicTarget: ['ј', 'а', 'б', 'у', 'к', 'а'] }
+        ]
+      },
+      {
+        id: 3,
+        title: 'Level 3',
+        subtitle: 'Nature & Sky',
+        words: [
+          { en: 'River', phonetic: ['r', 'eh', 'k', 'ah'], latinTarget: ['r', 'e', 'k', 'a'], cyrillicTarget: ['р', 'е', 'к', 'а'] },
+          { en: 'Forest', phonetic: ['sh', 'oo', 'm', 'ah'], latinTarget: ['š', 'u', 'm', 'a'], cyrillicTarget: ['ш', 'у', 'м', 'а'] },
+          { en: 'Rain', phonetic: ['k', 'ee', 'sh', 'ah'], latinTarget: ['k', 'i', 'š', 'a'], cyrillicTarget: ['к', 'и', 'ш', 'а'] },
+          { en: 'Star', phonetic: ['z', 'v', 'eh', 'z', 'd', 'ah'], latinTarget: ['z', 'v', 'e', 'z', 'd', 'a'], cyrillicTarget: ['з', 'в', 'е', 'з', 'д', 'а'] },
+          { en: 'Flower', phonetic: ['ts', 'v', 'eh', 't'], latinTarget: ['c', 'v', 'e', 't'], cyrillicTarget: ['ц', 'в', 'е', 'т'] },
+          { en: 'Mountain', phonetic: ['p', 'l', 'ah', 'n', 'ee', 'n', 'ah'], latinTarget: ['p', 'l', 'a', 'n', 'i', 'n', 'a'], cyrillicTarget: ['п', 'л', 'а', 'н', 'и', 'н', 'а'] }
+        ]
+      },
+      {
+        id: 4,
+        title: 'Level 4',
+        subtitle: 'People & Family',
+        words: [
+          { en: 'Mother', phonetic: ['m', 'ah', 'y', 'k', 'ah'], latinTarget: ['m', 'a', 'j', 'k', 'a'], cyrillicTarget: ['м', 'а', 'ј', 'к', 'а'] },
+          { en: 'Brother', phonetic: ['b', 'r', 'ah', 't'], latinTarget: ['b', 'r', 'a', 't'], cyrillicTarget: ['б', 'р', 'а', 'т'] },
+          { en: 'Sister', phonetic: ['s', 'eh', 's', 't', 'r', 'ah'], latinTarget: ['s', 'e', 's', 't', 'r', 'a'], cyrillicTarget: ['с', 'е', 'с', 'т', 'р', 'а'] },
+          { en: 'Friend', phonetic: ['p', 'r', 'ee', 'y', 'ah', 't', 'eh', 'ly'], latinTarget: ['p', 'r', 'i', 'j', 'a', 't', 'e', 'lj'], cyrillicTarget: ['п', 'р', 'и', 'ј', 'а', 'т', 'е', 'љ'] },
+          { en: 'Teacher', phonetic: ['oo', 'ch', 'ee', 't', 'eh', 'ly'], latinTarget: ['u', 'č', 'i', 't', 'e', 'lj'], cyrillicTarget: ['у', 'ч', 'и', 'т', 'е', 'љ'] },
+          { en: 'Neighbor', phonetic: ['k', 'oh', 'm', 'sh', 'ee', 'y', 'ah'], latinTarget: ['k', 'o', 'm', 'š', 'i', 'j', 'a'], cyrillicTarget: ['к', 'о', 'м', 'ш', 'и', 'ј', 'а'] }
+        ]
+      },
+      {
+        id: 5,
+        title: 'Level 5',
+        subtitle: 'Dual-Script Summit',
+        words: [
+          { en: 'Hedgehog', phonetic: ['y', 'eh', 'zh'], latinTarget: ['j', 'e', 'ž'], cyrillicTarget: ['ј', 'е', 'ж'] },
+          { en: 'Acorn', phonetic: ['zh', 'ee', 'r'], latinTarget: ['ž', 'i', 'r'], cyrillicTarget: ['ж', 'и', 'р'] },
+          { en: 'Happiness', phonetic: ['s', 'r', 'eh', 'tch', 'ah'], latinTarget: ['s', 'r', 'e', 'ć', 'a'], cyrillicTarget: ['с', 'р', 'е', 'ћ', 'а'] },
+          { en: 'Journey', phonetic: ['p', 'oo', 't', 'oh', 'v', 'ah', 'ny', 'eh'], latinTarget: ['p', 'u', 't', 'o', 'v', 'a', 'nj', 'e'], cyrillicTarget: ['п', 'у', 'т', 'о', 'в', 'а', 'њ', 'е'] },
+          { en: 'Sweater', phonetic: ['j', 'eh', 'm', 'p', 'eh', 'r'], latinTarget: ['dž', 'e', 'm', 'p', 'e', 'r'], cyrillicTarget: ['џ', 'е', 'м', 'п', 'е', 'р'] },
+          { en: 'Freedom', phonetic: ['s', 'l', 'oh', 'b', 'oh', 'd', 'ah'], latinTarget: ['s', 'l', 'o', 'b', 'o', 'd', 'a'], cyrillicTarget: ['с', 'л', 'о', 'б', 'о', 'д', 'а'] }
+        ]
+      }
+    ];
+
+    // Application & Navigation State
+    let currentLevelIndex = 0;
+    let unlockedLevelCount = 1;
+    let completedLevelIds = new Set();
+    let currentIndex = 0;
+    let slotEntries = [];
+    let wordAwarded = false;
+    let blueprintVisible = true;
+    let isMuted = false;
+    let showLevelExplanation = true; // Shows automatically on the first time entering a level
+    let points = 0;
+    let streak = 0;
+    let jokers = 5; // First 5 jokers are a welcome gift to the player
+    const JOKER_COST = 2500;
+    let hadErrorOnCurrentWord = false;
+    let perfectRound = true;
+    let errorClearTimer = null;
+    let isComposing = false;
+    let activeMobileInput = null;
+
+    function getActiveWordBank() {
+      return LEVELS[currentLevelIndex].words;
+    }
+
+    // Screen Views
+    const startView = document.getElementById('start-view');
+    const levelsView = document.getElementById('levels-view');
+    const storeView = document.getElementById('store-view');
+    const settingsView = document.getElementById('settings-view');
+    const creditsView = document.getElementById('credits-view');
+    const levelView = document.getElementById('level-view');
+
+    // Navigation & Meta UI References
+    const startPointsCount = document.getElementById('start-points-count');
+    const startJokersCount = document.getElementById('start-jokers-count');
+    const startStoreBadge = document.getElementById('start-store-badge');
+    const levelsPointsCount = document.getElementById('levels-points-count');
+    const storePointsCount = document.getElementById('store-points-count');
+    const storeJokersCount = document.getElementById('store-jokers-count');
+    const buyJokerBtn = document.getElementById('buy-joker-btn');
+    const storeFeedbackMsg = document.getElementById('store-feedback-msg');
+
+    const settingBlueprintToggle = document.getElementById('setting-blueprint-toggle');
+    const settingSoundToggle = document.getElementById('setting-sound-toggle');
+    const settingTutorialToggle = document.getElementById('setting-tutorial-toggle');
+
+    const levelsScrollContainer = document.getElementById('levels-scroll-container');
+    const levelsNodesContainer = document.getElementById('levels-nodes-container');
+    const levelsPathSvg = document.getElementById('levels-path-svg');
+
+    const activeLevelTitle = document.getElementById('active-level-title');
+    const useJokerBtn = document.getElementById('use-joker-btn');
+    const levelJokerCount = document.getElementById('level-joker-count');
+    const levelTutorialModal = document.getElementById('level-tutorial-modal');
+    const dismissTutorialBtn = document.getElementById('dismiss-tutorial-btn');
+    const modalLevelsBtn = document.getElementById('modal-levels-btn');
+
+    // Level DOM References
+    const mobileInputMount = document.getElementById('mobile-input-mount');
+    const interactiveCard = document.getElementById('interactive-card');
+    const wordProgressIndicator = document.getElementById('word-progress-indicator');
+    const pointsCountEl = document.getElementById('points-count');
+    const pointsDeltaBadge = document.getElementById('points-delta-badge');
+    const streakCountEl = document.getElementById('streak-count');
+
+    const toggleBlueprintBtn = document.getElementById('toggle-blueprint-btn');
+    const blueprintToggleLabel = document.getElementById('blueprint-toggle-label');
+    const eyeOpenIcon = document.getElementById('eye-open-icon');
+    const eyeClosedIcon = document.getElementById('eye-closed-icon');
+    const blueprintSection = document.getElementById('blueprint-section');
+
+    const muteBtn = document.getElementById('mute-btn');
+    const soundOnIcon = document.getElementById('sound-on-icon');
+    const soundOffIcon = document.getElementById('sound-off-icon');
+
+    const promptWordEl = document.getElementById('prompt-word');
+    const blueprintTilesContainer = document.getElementById('blueprint-tiles-container');
+    const softErrorMessageEl = document.getElementById('soft-error-message');
+    const latinSlotsContainer = document.getElementById('latin-slots-container');
+    const cyrillicOutputContainer = document.getElementById('cyrillic-output-container');
+
+    const progressBarEl = document.getElementById('progress-bar');
+    const skipBtn = document.getElementById('skip-btn');
+    const nextWordBtn = document.getElementById('next-word-btn');
+
+    const sessionCompleteModal = document.getElementById('session-complete-modal');
+    const modalTitle = document.getElementById('modal-title');
+    const modalSubtitle = document.getElementById('modal-subtitle');
+    const perfectRunBanner = document.getElementById('perfect-run-banner');
+    const modalPoints = document.getElementById('modal-points');
+    const modalStreak = document.getElementById('modal-streak');
+    const restartSessionBtn = document.getElementById('restart-session-btn');
+
+    // Web Audio API Synthesizer for Loud, Clear Feedback Chimes
+    let audioCtx = null;
+    let masterCompressor = null;
+    function playChime(type) {
+      if (isMuted) return;
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+            masterCompressor = audioCtx.createDynamicsCompressor();
+            masterCompressor.threshold.setValueAtTime(-12, audioCtx.currentTime);
+            masterCompressor.knee.setValueAtTime(10, audioCtx.currentTime);
+            masterCompressor.ratio.setValueAtTime(6, audioCtx.currentTime);
+            masterCompressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+            masterCompressor.release.setValueAtTime(0.15, audioCtx.currentTime);
+            masterCompressor.connect(audioCtx.destination);
+          }
+        }
+        if (!audioCtx) return;
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const outputNode = masterCompressor || audioCtx.destination;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(outputNode);
+
+        if (type === 'tick') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(540, now);
+          osc.frequency.exponentialRampToValueAtTime(720, now + 0.08);
+          gain.gain.setValueAtTime(0.32, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.start(now);
+          osc.stop(now + 0.095);
+        } else if (type === 'error') {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(200, now);
+          osc.frequency.exponentialRampToValueAtTime(140, now + 0.18);
+          gain.gain.setValueAtTime(0.34, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.start(now);
+          osc.stop(now + 0.21);
+        } else if (type === 'complete') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.09);
+          osc.frequency.setValueAtTime(783.99, now + 0.18);
+          osc.frequency.setValueAtTime(1046.5, now + 0.27);
+          gain.gain.setValueAtTime(0.42, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.start(now);
+          osc.stop(now + 0.46);
+        } else if (type === 'perfect') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.08);
+          osc.frequency.setValueAtTime(783.99, now + 0.16);
+          osc.frequency.setValueAtTime(1046.5, now + 0.24);
+          osc.frequency.setValueAtTime(1318.5, now + 0.34);
+          gain.gain.setValueAtTime(0.46, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+          osc.start(now);
+          osc.stop(now + 0.62);
+        } else if (type === 'joker') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(587.33, now);
+          osc.frequency.setValueAtTime(880, now + 0.09);
+          osc.frequency.setValueAtTime(1174.66, now + 0.18);
+          gain.gain.setValueAtTime(0.4, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+          osc.start(now);
+          osc.stop(now + 0.4);
+        }
+      } catch (err) {
+        // Ignore audio errors if blocked by browser autoplay policy
+      }
+    }
+
+    // Sync Points, Jokers & Settings across all screens
+    function syncGlobalUI() {
+      pointsCountEl.textContent = points;
+      startPointsCount.textContent = points;
+      levelsPointsCount.textContent = points;
+      storePointsCount.textContent = points;
+
+      streakCountEl.textContent = streak;
+
+      startJokersCount.textContent = jokers;
+      startStoreBadge.textContent = `${jokers} ${jokers === 1 ? 'Joker' : 'Jokers'}`;
+      storeJokersCount.textContent = jokers;
+      levelJokerCount.textContent = jokers;
+
+      // Update Store purchase button affordability
+      if (points >= JOKER_COST) {
+        buyJokerBtn.disabled = false;
+        buyJokerBtn.className =
+          'px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-gray-950 shadow-lg shadow-amber-500/20';
+        buyJokerBtn.textContent = 'Buy +1 Joker (2,500 pts)';
+      } else {
+        buyJokerBtn.disabled = false;
+        buyJokerBtn.className =
+          'px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition cursor-pointer bg-gray-800 text-gray-400 border border-gray-700';
+        buyJokerBtn.textContent = `Need ${(JOKER_COST - points).toLocaleString()} more pts`;
+      }
+
+      // Sync Blueprint visibility across Level & Settings
+      if (blueprintVisible) {
+        blueprintSection.classList.remove('hidden');
+        blueprintToggleLabel.textContent = 'Blueprint: ON';
+        eyeOpenIcon.classList.remove('hidden');
+        eyeClosedIcon.classList.add('hidden');
+        settingBlueprintToggle.textContent = 'ON';
+        settingBlueprintToggle.className =
+          'px-4 py-2 rounded-xl font-mono font-bold text-xs border transition cursor-pointer shrink-0 bg-blue-600/20 border-blue-500 text-blue-300';
+      } else {
+        blueprintSection.classList.add('hidden');
+        blueprintToggleLabel.textContent = 'Blueprint: OFF';
+        eyeOpenIcon.classList.add('hidden');
+        eyeClosedIcon.classList.remove('hidden');
+        settingBlueprintToggle.textContent = 'OFF';
+        settingBlueprintToggle.className =
+          'px-4 py-2 rounded-xl font-mono font-bold text-xs border transition cursor-pointer shrink-0 bg-[#12151c] border-gray-700 text-gray-400';
+      }
+
+      // Sync Sound toggle across Level & Settings
+      if (!isMuted) {
+        soundOnIcon.classList.remove('hidden');
+        soundOffIcon.classList.add('hidden');
+        settingSoundToggle.textContent = 'ON';
+        settingSoundToggle.className =
+          'px-4 py-2 rounded-xl font-mono font-bold text-xs border transition cursor-pointer shrink-0 bg-blue-600/20 border-blue-500 text-blue-300';
+      } else {
+        soundOnIcon.classList.add('hidden');
+        soundOffIcon.classList.remove('hidden');
+        settingSoundToggle.textContent = 'OFF';
+        settingSoundToggle.className =
+          'px-4 py-2 rounded-xl font-mono font-bold text-xs border transition cursor-pointer shrink-0 bg-[#12151c] border-gray-700 text-gray-400';
+      }
+
+      // Sync First-Time Tutorial setting toggle
+      if (showLevelExplanation) {
+        settingTutorialToggle.textContent = 'ON';
+        settingTutorialToggle.className =
+          'px-4 py-2 rounded-xl font-mono font-bold text-xs border transition cursor-pointer shrink-0 bg-blue-600/20 border-blue-500 text-blue-300';
+      } else {
+        settingTutorialToggle.textContent = 'OFF';
+        settingTutorialToggle.className =
+          'px-4 py-2 rounded-xl font-mono font-bold text-xs border transition cursor-pointer shrink-0 bg-[#12151c] border-gray-700 text-gray-400';
+      }
+    }
+
+    // Switch active screen
+    function showScreen(screenName) {
+      [startView, levelsView, storeView, settingsView, creditsView, levelView].forEach((el) => {
+        el.classList.add('hidden');
+      });
+      syncGlobalUI();
+
+      if (screenName === 'start') {
+        startView.classList.remove('hidden');
+      } else if (screenName === 'levels') {
+        levelsView.classList.remove('hidden');
+        renderLevelsPath();
+        requestAnimationFrame(() => {
+          levelsScrollContainer.scrollTop = levelsScrollContainer.scrollHeight;
+          drawLevelsConnectorSvg();
+        });
+      } else if (screenName === 'store') {
+        storeFeedbackMsg.textContent = '';
+        storeView.classList.remove('hidden');
+      } else if (screenName === 'settings') {
+        settingsView.classList.remove('hidden');
+      } else if (screenName === 'credits') {
+        creditsView.classList.remove('hidden');
+      } else if (screenName === 'level') {
+        levelView.classList.remove('hidden');
+      }
+    }
+
+    // Render winding bottom-to-top Level Path (Candy Crush / Duolingo / Pokémon Shuffle style)
+    function renderLevelsPath() {
+      levelsNodesContainer.innerHTML = '';
+      const horizontalOffsets = ['translate-x-0', 'translate-x-12 sm:translate-x-16', '-translate-x-10 sm:-translate-x-14', 'translate-x-10 sm:translate-x-14', 'translate-x-0'];
+
+      LEVELS.forEach((lvl, idx) => {
+        const isUnlocked = idx < unlockedLevelCount;
+        const isCompleted = completedLevelIds.has(lvl.id);
+        const isCurrentFrontier = isUnlocked && !isCompleted;
+
+        const row = document.createElement('div');
+        row.className = `flex flex-col items-center justify-center transition-transform ${horizontalOffsets[idx % horizontalOffsets.length]}`;
+
+        const nodeBtn = document.createElement('button');
+        nodeBtn.type = 'button';
+        nodeBtn.dataset.nodeIndex = idx;
+
+        let btnClasses =
+          'level-path-node w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center font-extrabold transition-all border-b-4 relative ';
+
+        if (isCompleted) {
+          btnClasses +=
+            'bg-gradient-to-br from-emerald-500 to-teal-600 border-emerald-800 text-white shadow-xl shadow-emerald-500/25 hover:scale-105 cursor-pointer';
+          nodeBtn.innerHTML = `
+            <span class="text-xl sm:text-2xl leading-none">★</span>
+            <span class="text-xs font-mono mt-1">LVL ${lvl.id}</span>
+          `;
+        } else if (isCurrentFrontier) {
+          btnClasses +=
+            'bg-gradient-to-br from-blue-500 to-indigo-600 border-indigo-900 text-white shadow-xl shadow-blue-500/35 animate-pulse-node hover:scale-105 cursor-pointer';
+          nodeBtn.innerHTML = `
+            <span class="text-xl sm:text-2xl leading-none">${lvl.id}</span>
+            <span class="text-[10px] font-mono uppercase tracking-wider mt-1 bg-white/20 px-1.5 py-0.5 rounded">Play</span>
+          `;
+        } else {
+          btnClasses +=
+            'bg-[#1a1f2b] border-gray-900 text-gray-500 border-2 border-gray-800 cursor-not-allowed opacity-75';
+          nodeBtn.innerHTML = `
+            <span class="text-lg leading-none">🔒</span>
+            <span class="text-xs font-mono mt-1">LVL ${lvl.id}</span>
+          `;
+        }
+
+        nodeBtn.className = btnClasses;
+        nodeBtn.addEventListener('click', () => {
+          if (!isUnlocked) return;
+          openLevel(idx);
+        });
+
+        const caption = document.createElement('div');
+        caption.className =
+          'mt-2 px-3 py-1 rounded-xl bg-[#1a1f2b]/95 border border-gray-800 text-center shadow-md';
+        caption.innerHTML = `
+          <div class="text-xs font-bold ${isUnlocked ? 'text-white' : 'text-gray-500'}">${lvl.title}: ${lvl.subtitle}</div>
+          <div class="text-[10px] font-mono text-gray-400">${lvl.words.length} words</div>
+        `;
+
+        row.appendChild(nodeBtn);
+        row.appendChild(caption);
+        levelsNodesContainer.appendChild(row);
+      });
+    }
+
+    // Draw smooth SVG curve connecting level nodes from bottom to top
+    function drawLevelsConnectorSvg() {
+      const stage = document.getElementById('levels-path-stage');
+      if (!stage) return;
+      const stageRect = stage.getBoundingClientRect();
+      const nodes = Array.from(levelsNodesContainer.querySelectorAll('.level-path-node'));
+      if (nodes.length < 2 || stageRect.width === 0) return;
+
+      const pointsList = nodes.map((node) => {
+        const r = node.getBoundingClientRect();
+        return {
+          x: r.left - stageRect.left + r.width / 2,
+          y: r.top - stageRect.top + r.height / 2
+        };
+      });
+
+      let d = `M ${pointsList[0].x} ${pointsList[0].y}`;
+      for (let i = 0; i < pointsList.length - 1; i++) {
+        const p1 = pointsList[i];
+        const p2 = pointsList[i + 1];
+        const midY = (p1.y + p2.y) / 2;
+        d += ` C ${p1.x} ${midY}, ${p2.x} ${midY}, ${p2.x} ${p2.y}`;
+      }
+
+      levelsPathSvg.setAttribute('viewBox', `0 0 ${stageRect.width} ${stageRect.height}`);
+      levelsPathSvg.innerHTML = `
+        <path d="${d}" fill="none" stroke="#1e293b" stroke-width="10" stroke-linecap="round" />
+        <path d="${d}" fill="none" stroke="#3b82f6" stroke-width="4" stroke-dasharray="10 10" stroke-linecap="round" opacity="0.65" />
+      `;
+    }
+
+    // Launch a specific level from the bottom-to-top path
+    function openLevel(levelIdx) {
+      currentLevelIndex = levelIdx;
+      currentIndex = 0;
+      perfectRound = true;
+      activeLevelTitle.textContent = LEVELS[levelIdx].title;
+      showScreen('level');
+      loadWord(0, false);
+
+      // Show the first-time level element explanation (only once unless re-enabled in Settings)
+      if (showLevelExplanation) {
+        levelTutorialModal.classList.remove('hidden');
+        showLevelExplanation = false;
+        syncGlobalUI();
+      } else {
+        focusMobileBridge();
+      }
+    }
+
+    // Floating Points Delta Indicator (+100 / +50 / +500)
+    function showPointsDelta(amount) {
+      pointsDeltaBadge.textContent = `+${amount}`;
+      pointsDeltaBadge.classList.remove('hidden', 'animate-float-points');
+      void pointsDeltaBadge.offsetWidth;
+      pointsDeltaBadge.classList.add('animate-float-points');
+    }
+
+    /**
+     * Completely destroys and recreates the hidden mobile keyboard <input> element
+     * on every word load/skip so iOS & Android virtual keyboards reset their text
+     * and backspace history cleanly between words.
+     */
+    function recreateMobileKeyboardInput(shouldFocus = false) {
+      const wasFocused = shouldFocus || (document.activeElement && document.activeElement === activeMobileInput);
+      mobileInputMount.innerHTML = '';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.setAttribute('autocomplete', 'off');
+      input.setAttribute('autocorrect', 'off');
+      input.setAttribute('autocapitalize', 'none');
+      input.setAttribute('spellcheck', 'false');
+      input.setAttribute('inputmode', 'text');
+      input.setAttribute('aria-label', 'Serbian Latin transliteration input');
+      input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;margin:0;pointer-events:none;z-index:-1;';
+
+      input.addEventListener('compositionstart', () => {
+        isComposing = true;
+      });
+
+      input.addEventListener('compositionend', () => {
+        isComposing = false;
+        const val = input.value;
+        input.value = '';
+        if (val) processIncomingString(val);
+      });
+
+      input.addEventListener('input', () => {
+        if (isComposing) return;
+        const val = input.value;
+        input.value = '';
+        if (val) processIncomingString(val);
+      });
+
+      input.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+        input.value = '';
+        if (pasted) processIncomingString(pasted);
+      });
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (isWordComplete()) {
+            advanceToNextWord();
+          }
+        }
+      });
+
+      mobileInputMount.appendChild(input);
+      activeMobileInput = input;
+
+      if (wasFocused) {
+        try {
+          activeMobileInput.focus({ preventScroll: true });
+        } catch (err) {
+          activeMobileInput.focus();
+        }
+      }
+    }
+
+    function focusMobileBridge() {
+      if (!activeMobileInput) {
+        recreateMobileKeyboardInput(true);
+        return;
+      }
+      try {
+        activeMobileInput.focus({ preventScroll: true });
+      } catch (err) {
+        activeMobileInput.focus();
+      }
+    }
+
+    // Helper: index of first uncompleted slot, or -1 when all slots are complete
+    function getActiveSlotIndex() {
+      const word = getActiveWordBank()[currentIndex];
+      for (let i = 0; i < word.latinTarget.length; i++) {
+        if (slotEntries[i] !== word.latinTarget[i]) return i;
+      }
+      return -1;
+    }
+
+    function isWordComplete() {
+      return getActiveSlotIndex() === -1;
+    }
+
+    // Load a word by index and reset per-word state
+    function loadWord(index, keepFocus = false) {
+      const bank = getActiveWordBank();
+      const word = bank[index];
+      slotEntries = new Array(word.latinTarget.length).fill('');
+      wordAwarded = false;
+      hadErrorOnCurrentWord = false;
+      isComposing = false;
+      clearSoftError();
+
+      wordProgressIndicator.textContent = `Word ${index + 1} / ${bank.length}`;
+      promptWordEl.textContent = `English Prompt: "${word.en}"`;
+
+      recreateMobileKeyboardInput(keepFocus);
+      renderAllTiers();
+    }
+
+    // Render Tier 1 (Phonetic Blueprint), Tier 2 (Latin Input), Tier 3 (Real-Time Cyrillic), and Progress Bar
+    function renderAllTiers() {
+      const word = getActiveWordBank()[currentIndex];
+      const activeIdx = getActiveSlotIndex();
+
+      // --- TIER 1: PHONETIC BLUEPRINT ---
+      blueprintTilesContainer.innerHTML = '';
+      word.phonetic.forEach((phoneme, idx) => {
+        const isSolved = slotEntries[idx] === word.latinTarget[idx];
+        const isCurrent = idx === activeIdx;
+
+        const tile = document.createElement('div');
+        tile.id = `blueprint-tile-${idx}`;
+        tile.className =
+          'aligned-slot-width blueprint-slot-height rounded-xl border font-mono font-semibold text-xs sm:text-sm flex items-center justify-center transition-all duration-200 ' +
+          (isSolved
+            ? 'bg-blue-950/50 border-blue-500/70 text-blue-200'
+            : isCurrent
+              ? 'bg-[#1a2946] border-blue-400 text-white shadow-sm shadow-blue-500/20'
+              : 'bg-[#152038]/80 border-[#283c63] text-blue-300/80');
+        tile.textContent = `[${phoneme}]`;
+        blueprintTilesContainer.appendChild(tile);
+      });
+
+      // --- TIER 2: LATIN INPUT (Underscore placeholders "_" + "2x" directly beneath digraph placeholders) ---
+      latinSlotsContainer.innerHTML = '';
+      word.latinTarget.forEach((targetUnit, idx) => {
+        const entry = slotEntries[idx];
+        const isDigraph = targetUnit.length === 2;
+        const isSolved = entry === targetUnit;
+        const isPartialDigraph = isDigraph && entry.length === 1;
+        const isCurrent = idx === activeIdx;
+
+        const slotBox = document.createElement('div');
+        slotBox.id = `latin-slot-${idx}`;
+
+        let boxClasses =
+          'aligned-slot-width input-slot-height rounded-xl border-2 font-mono font-bold text-base sm:text-xl flex flex-col items-center justify-center leading-none transition-all duration-200 cursor-pointer ';
+
+        const underBadgeHTML = (isDigraph && !isSolved)
+          ? '<span class="mt-0.5 text-[9px] sm:text-[10px] font-extrabold leading-none tracking-tight text-blue-300 pointer-events-none">2x</span>'
+          : '';
+
+        if (isSolved) {
+          boxClasses += 'bg-emerald-950/35 border-emerald-500/80 text-emerald-300 shadow-sm shadow-emerald-500/10';
+          slotBox.textContent = entry;
+        } else if (isPartialDigraph) {
+          boxClasses += 'bg-cyan-950/35 border-cyan-400 text-cyan-200 cyan-active-ring';
+          slotBox.innerHTML = `<div class="flex items-center justify-center"><span>${entry}</span><span class="text-cyan-300/90 animate-pulse">_</span></div>${underBadgeHTML}`;
+        } else if (isCurrent) {
+          boxClasses += 'bg-cyan-950/30 border-cyan-400 text-cyan-300 cyan-active-ring';
+          slotBox.innerHTML = `<div class="flex items-center justify-center"><span class="animate-pulse">_</span></div>${underBadgeHTML}`;
+        } else {
+          boxClasses += 'bg-[#151923] border-gray-700/80 text-gray-500';
+          slotBox.innerHTML = `<div class="flex items-center justify-center"><span>_</span></div>${underBadgeHTML}`;
+        }
+
+        slotBox.className = boxClasses;
+        slotBox.addEventListener('click', () => {
+          focusMobileBridge();
+        });
+
+        latinSlotsContainer.appendChild(slotBox);
+      });
+
+      // --- TIER 3: REAL-TIME CYRILLIC (Clean open glowing glyphs aligned directly below Latin slots) ---
+      cyrillicOutputContainer.innerHTML = '';
+      word.cyrillicTarget.forEach((cyrGlyph, idx) => {
+        const isSolved = slotEntries[idx] === word.latinTarget[idx];
+        const glyphBox = document.createElement('div');
+        glyphBox.className =
+          'aligned-slot-width cyrillic-slot-height flex items-center justify-center font-extrabold select-none transition-all duration-200';
+
+        if (isSolved) {
+          glyphBox.innerHTML = `<span class="text-white cyrillic-glow animate-pop-in">${cyrGlyph}</span>`;
+        } else {
+          glyphBox.innerHTML = `<span class="text-gray-700/70 text-base sm:text-xl font-normal">·</span>`;
+        }
+        cyrillicOutputContainer.appendChild(glyphBox);
+      });
+
+      // --- PROGRESS BAR & NEXT WORD BUTTON ---
+      const totalChars = word.latinTarget.reduce((sum, unit) => sum + unit.length, 0);
+      const enteredChars = slotEntries.reduce((sum, val) => sum + val.length, 0);
+      const pct = totalChars > 0 ? Math.round((enteredChars / totalChars) * 100) : 0;
+      progressBarEl.style.width = `${pct}%`;
+
+      if (isWordComplete()) {
+        nextWordBtn.disabled = false;
+        nextWordBtn.className =
+          'flex-1 sm:flex-initial px-5 py-1.5 sm:py-2 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-gray-950 shadow-lg shadow-emerald-500/25 cursor-pointer';
+      } else {
+        nextWordBtn.disabled = true;
+        nextWordBtn.className =
+          'flex-1 sm:flex-initial px-5 py-1.5 sm:py-2 rounded-xl font-bold text-xs sm:text-sm transition-all duration-200 bg-gray-800/80 text-gray-500 border border-gray-700/50 cursor-not-allowed';
+      }
+    }
+
+    function clearSoftError() {
+      if (errorClearTimer) {
+        clearTimeout(errorClearTimer);
+        errorClearTimer = null;
+      }
+      softErrorMessageEl.textContent = '';
+    }
+
+    function triggerSoftError(slotIdx) {
+      playChime('error');
+
+      // Mark error on current word (awards 50 pts instead of 100 pts), invalidate flawless round & reset streak
+      hadErrorOnCurrentWord = true;
+      perfectRound = false;
+      streak = 0;
+      streakCountEl.textContent = '0';
+
+      softErrorMessageEl.textContent = 'Incorrect input — check phonetic blueprint';
+
+      const slotBox = document.getElementById(`latin-slot-${slotIdx}`);
+      const blueprintTile = document.getElementById(`blueprint-tile-${slotIdx}`);
+
+      if (slotBox) {
+        slotBox.classList.remove('animate-shake-soft');
+        void slotBox.offsetWidth;
+        slotBox.classList.add('border-amber-400', 'bg-amber-950/35', 'amber-error-glow', 'animate-shake-soft');
+      }
+      if (blueprintTile && blueprintVisible) {
+        blueprintTile.classList.add('border-amber-400', 'text-amber-200', 'amber-error-glow');
+      }
+
+      if (errorClearTimer) clearTimeout(errorClearTimer);
+      errorClearTimer = setTimeout(() => {
+        softErrorMessageEl.textContent = '';
+        renderAllTiers();
+      }, 900);
+    }
+
+    /**
+     * Processes one or more incoming characters (supports single keystrokes,
+     * digraph quick-insert buttons, and Unicode NFC clipboard/symbol pickers).
+     */
+    function processIncomingString(rawText) {
+      if (!rawText || isWordComplete()) return;
+
+      const normalized = rawText.normalize('NFC').toLowerCase();
+      const chars = Array.from(normalized).filter((ch) => /\p{L}/u.test(ch));
+      if (chars.length === 0) return;
+
+      const word = getActiveWordBank()[currentIndex];
+
+      for (const ch of chars) {
+        const activeIdx = getActiveSlotIndex();
+        if (activeIdx === -1) break;
+
+        const targetUnit = word.latinTarget[activeIdx];
+        const currentEntry = slotEntries[activeIdx];
+        const expectedNextChar = targetUnit[currentEntry.length];
+
+        if (ch === expectedNextChar) {
+          clearSoftError();
+          slotEntries[activeIdx] = currentEntry + ch;
+
+          if (isWordComplete()) {
+            playChime('complete');
+            if (!wordAwarded) {
+              wordAwarded = true;
+              const earned = hadErrorOnCurrentWord ? 50 : 100;
+              points += earned;
+              syncGlobalUI();
+              showPointsDelta(earned);
+
+              if (!hadErrorOnCurrentWord) {
+                streak += 1;
+                streakCountEl.textContent = streak;
+              }
+            }
+          } else {
+            playChime('tick');
+          }
+
+          renderAllTiers();
+        } else {
+          triggerSoftError(activeIdx);
+          break;
+        }
+      }
+    }
+
+    function advanceToNextWord() {
+      const bank = getActiveWordBank();
+      if (currentIndex < bank.length - 1) {
+        currentIndex += 1;
+        loadWord(currentIndex, true);
+      } else {
+        // Mark level completed and unlock the next level along the bottom-to-top path
+        const completedLevel = LEVELS[currentLevelIndex];
+        completedLevelIds.add(completedLevel.id);
+        if (currentLevelIndex + 1 < LEVELS.length && unlockedLevelCount < currentLevelIndex + 2) {
+          unlockedLevelCount = currentLevelIndex + 2;
+        }
+
+        if (perfectRound) {
+          points += 500;
+          syncGlobalUI();
+          showPointsDelta(500);
+          playChime('perfect');
+          modalTitle.textContent = 'Congratulations! Flawless Run!';
+          modalSubtitle.textContent = `You got all ${bank.length} words right in a single run and earned 500 additional points!`;
+          perfectRunBanner.classList.remove('hidden');
+        } else {
+          modalTitle.textContent = `All ${bank.length} Words Completed!`;
+          modalSubtitle.textContent = `You have completed ${completedLevel.title} (${completedLevel.subtitle}).`;
+          perfectRunBanner.classList.add('hidden');
+        }
+        modalPoints.textContent = points;
+        modalStreak.textContent = streak;
+        sessionCompleteModal.classList.remove('hidden');
+      }
+    }
+
+    // Use a Joker inside a level to instantly reveal the current word's solution
+    useJokerBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (isWordComplete()) return;
+      if (jokers <= 0) {
+        softErrorMessageEl.textContent = 'No jokers left — visit the Store to get more!';
+        return;
+      }
+
+      jokers -= 1;
+      syncGlobalUI();
+      clearSoftError();
+
+      const word = getActiveWordBank()[currentIndex];
+      slotEntries = [...word.latinTarget];
+      wordAwarded = true;
+      playChime('joker');
+      renderAllTiers();
+    });
+
+    // Focus mobile keyboard when tapping anywhere on the main card
+    interactiveCard.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      focusMobileBridge();
+    });
+
+    // Global physical keyboard listener for desktop users even when hidden input isn't focused
+    document.addEventListener('keydown', (e) => {
+      if (levelView.classList.contains('hidden')) return;
+      if (!levelTutorialModal.classList.contains('hidden')) {
+        if (e.key === 'Enter' || e.key === 'Escape') {
+          e.preventDefault();
+          dismissTutorialBtn.click();
+        }
+        return;
+      }
+      if (!sessionCompleteModal.classList.contains('hidden')) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          restartSessionBtn.click();
+        }
+        return;
+      }
+
+      if (document.activeElement === activeMobileInput) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (isWordComplete()) {
+          advanceToNextWord();
+        }
+        return;
+      }
+
+      if (e.key.length === 1 && /\p{L}/u.test(e.key)) {
+        e.preventDefault();
+        processIncomingString(e.key);
+      }
+    });
+
+    // Quick-insert special Serbian characters & digraphs
+    document.querySelectorAll('.quick-char-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const val = btn.getAttribute('data-insert');
+        if (val) processIncomingString(val);
+        focusMobileBridge();
+      });
+    });
+
+    // Toggle Phonetic Blueprint visibility (HUD + Settings synced)
+    function toggleBlueprintState() {
+      blueprintVisible = !blueprintVisible;
+      syncGlobalUI();
+    }
+    toggleBlueprintBtn.addEventListener('click', toggleBlueprintState);
+    settingBlueprintToggle.addEventListener('click', toggleBlueprintState);
+
+    // Toggle Sound Effects (HUD + Settings synced)
+    function toggleSoundState() {
+      isMuted = !isMuted;
+      syncGlobalUI();
+    }
+    muteBtn.addEventListener('click', toggleSoundState);
+    settingSoundToggle.addEventListener('click', toggleSoundState);
+
+    // Toggle Level Element Explanation in Settings
+    settingTutorialToggle.addEventListener('click', () => {
+      showLevelExplanation = !showLevelExplanation;
+      syncGlobalUI();
+    });
+
+    // Dismiss First-Time Level Explanation Modal
+    dismissTutorialBtn.addEventListener('click', () => {
+      levelTutorialModal.classList.add('hidden');
+      focusMobileBridge();
+    });
+
+    // Store: Purchase Instant Solution Reveal Joker (2,500 pts after 5 initial gift jokers)
+    buyJokerBtn.addEventListener('click', () => {
+      if (points < JOKER_COST) {
+        storeFeedbackMsg.className = 'text-xs font-medium text-center min-h-[1rem] text-amber-400';
+        storeFeedbackMsg.textContent = `You need ${(JOKER_COST - points).toLocaleString()} more points to buy a Joker.`;
+        playChime('error');
+        return;
+      }
+      points -= JOKER_COST;
+      jokers += 1;
+      syncGlobalUI();
+      playChime('complete');
+      storeFeedbackMsg.className = 'text-xs font-medium text-center min-h-[1rem] text-emerald-400';
+      storeFeedbackMsg.textContent = `Purchased +1 Instant Solution Joker! You now have ${jokers} jokers.`;
+    });
+
+    // Navigation Event Listeners
+    document.getElementById('nav-levels-btn').addEventListener('click', () => showScreen('levels'));
+    document.getElementById('nav-store-btn').addEventListener('click', () => showScreen('store'));
+    document.getElementById('nav-settings-btn').addEventListener('click', () => showScreen('settings'));
+    document.getElementById('nav-credits-btn').addEventListener('click', () => showScreen('credits'));
+
+    document.getElementById('levels-back-btn').addEventListener('click', () => showScreen('start'));
+    document.getElementById('store-back-btn').addEventListener('click', () => showScreen('start'));
+    document.getElementById('settings-back-btn').addEventListener('click', () => showScreen('start'));
+    document.getElementById('credits-back-btn').addEventListener('click', () => showScreen('start'));
+    document.getElementById('level-back-to-path-btn').addEventListener('click', () => showScreen('levels'));
+
+    document.getElementById('unlock-all-levels-btn').addEventListener('click', () => {
+      unlockedLevelCount = LEVELS.length;
+      renderLevelsPath();
+      requestAnimationFrame(drawLevelsConnectorSvg);
+    });
+
+    window.addEventListener('resize', () => {
+      if (!levelsView.classList.contains('hidden')) {
+        drawLevelsConnectorSvg();
+      }
+    });
+
+    // "Skip" button (resets streak to 0, invalidates flawless bunch, awards 0 points, advances immediately)
+    skipBtn.addEventListener('click', () => {
+      perfectRound = false;
+      streak = 0;
+      streakCountEl.textContent = '0';
+      advanceToNextWord();
+    });
+
+    // "Next word" button
+    nextWordBtn.addEventListener('click', () => {
+      if (isWordComplete()) {
+        advanceToNextWord();
+      }
+    });
+
+    // Return to Levels Path from completion modal
+    modalLevelsBtn.addEventListener('click', () => {
+      sessionCompleteModal.classList.add('hidden');
+      showScreen('levels');
+    });
+
+    // Restart current level from completion modal while retaining total points and current streak
+    restartSessionBtn.addEventListener('click', () => {
+      sessionCompleteModal.classList.add('hidden');
+      currentIndex = 0;
+      perfectRound = true;
+      syncGlobalUI();
+      loadWord(currentIndex, true);
+    });
+
+    // Initialize on Start Screen
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', () => showScreen('start'));
+    } else {
+      showScreen('start');
+    }
+  </script>
+</body>
+</html>
