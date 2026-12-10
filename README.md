@@ -4,7 +4,8 @@ For now, the focus is on implementing such a solution for those learning Serbian
 is to implement the same format for several languages.
 
 # To the testers out there
-Please test this application on operating systems such as Linux or macOS, and also your mobile device. Also, if you are affected by color-blindness or dyslexia, there are settings in the start menu that are intended to give you a better in-app experience (feel free to turn these settings on).
+Please test this application on different operation system. Do you find the app accessible? Are there issues that limit your happiness while playing?
+What wishes do you have for the application?
 
 # Test the application
 https://majstorovicfranko.github.io/cyrillic-writing-system/
