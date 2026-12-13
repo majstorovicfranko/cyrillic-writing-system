@@ -27,6 +27,7 @@
     :root {
       --slot-w: clamp(2.15rem, 10.6vw, 3.55rem);
       --slot-font: clamp(1rem, 4.5vw, 1.25rem);
+      --bp-font: clamp(0.7rem, 3.1vw, 0.875rem);
       --cyr-font: clamp(1.5rem, 6.8vw, 2.45rem);
     }
 
@@ -91,10 +92,14 @@
     /* Dynamic preserved column widths across all 3 tiers so long words always fit on mobile */
     .aligned-slot-width {
       width: var(--slot-w);
-      flex-shrink: 0;
+      max-width: var(--slot-w);
+      min-width: 0;
+      flex-shrink: 1;
+      overflow: hidden;
     }
     .blueprint-slot-height {
       height: clamp(1.9rem, 8vw, 2.55rem);
+      font-size: var(--bp-font);
     }
     .input-slot-height {
       height: clamp(2.55rem, 10.4vw, 3.55rem);
@@ -181,9 +186,15 @@
 
     <!-- Center Hero & Navigation Buttons -->
     <div class="my-auto py-6 flex flex-col items-center text-center">
-      <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 flex items-center justify-center text-4xl sm:text-5xl font-extrabold text-white shadow-2xl shadow-blue-500/30 border border-blue-400/30 mb-5" aria-hidden="true">
+      <button
+        id="start-logo-btn"
+        type="button"
+        title="Click to switch script (Љ ↔ Lj)"
+        aria-label="ScriptBridge Logo: currently Cyrillic Љ. Click to switch to Latin Lj."
+        class="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 hover:from-blue-500 hover:to-violet-600 active:scale-95 flex items-center justify-center text-4xl sm:text-5xl font-extrabold text-white shadow-2xl shadow-blue-500/30 border border-blue-400/30 mb-5 transition-all cursor-pointer select-none"
+      >
         Љ
-      </div>
+      </button>
       <span class="text-[11px] font-mono uppercase tracking-widest text-blue-400 bg-blue-500/10 border border-blue-500/25 px-3 py-1 rounded-full mb-3">
         Serbian Latin → Cyrillic
       </span>
@@ -278,8 +289,26 @@
       </div>
     </header>
 
-    <div id="worlds-list-container" class="flex-1 max-w-xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-3.5 overflow-y-auto no-scrollbar">
-      <!-- 5 Worlds injected dynamically -->
+    <div class="flex-1 max-w-xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-3.5 overflow-y-auto no-scrollbar">
+      <!-- Temporary First-Try Mistake Review Banner (only visible when at least 1 word was missed on first try) -->
+      <div id="worlds-mistake-review-container" class="hidden bg-gradient-to-br from-amber-500/15 via-[#1a1f2b] to-orange-500/10 border border-amber-500/45 rounded-2xl p-3.5 sm:p-4 shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-base" aria-hidden="true">🎯</span>
+            <div>
+              <h3 class="text-xs sm:text-sm font-extrabold text-amber-300 tracking-tight">First-Try Mistake Practice</h3>
+              <p class="text-[11px] text-gray-300">Solve your missed words accurately on the first try to clear this list.</p>
+            </div>
+          </div>
+        </div>
+        <div id="worlds-mistake-buttons" class="flex flex-col gap-2 mt-2.5">
+          <!-- Per-world review buttons injected dynamically -->
+        </div>
+      </div>
+
+      <div id="worlds-list-container" class="flex flex-col gap-3.5">
+        <!-- 5 Worlds injected dynamically -->
+      </div>
     </div>
   </section>
 
@@ -773,7 +802,7 @@
       </div>
 
       <!-- MAIN TRANSLITERATION CARD -->
-      <div id="interactive-card" class="bg-[#1a1f2b] border border-[#2a3142] rounded-2xl p-2.5 sm:p-5 shadow-2xl relative select-none">
+      <div id="interactive-card" class="bg-[#1a1f2b] border border-[#2a3142] rounded-2xl p-2 sm:p-5 shadow-2xl relative select-none overflow-hidden">
 
         <!-- ENGLISH PROMPT BANNER + TTS READ-ALOUD BUTTON -->
         <div class="w-full bg-[#12151c] border border-gray-800 rounded-xl py-1.5 sm:py-2.5 px-3 mb-2 sm:mb-3.5 flex items-center justify-between gap-2">
@@ -785,15 +814,15 @@
             id="tts-speak-btn"
             type="button"
             class="w-7 h-7 rounded-lg bg-[#1a1f2b] hover:bg-gray-800 border border-gray-700/80 text-xs flex items-center justify-center text-blue-300 transition cursor-pointer shrink-0"
-            title="Read prompt aloud (Text-to-Speech)"
-            aria-label="Read current prompt aloud"
+            title="Read prompt word aloud"
+            aria-label="Read current prompt word aloud"
           >
             🔊
           </button>
         </div>
 
         <!-- TIER 1: PHONETIC BLUEPRINT -->
-        <div id="blueprint-section" class="mb-2 sm:mb-3.5">
+        <div id="blueprint-section" class="mb-2 sm:mb-3.5 w-full overflow-hidden">
           <div class="flex items-center justify-between mb-1">
             <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
               <span class="w-1.5 h-1.5 rounded-full bg-blue-500" aria-hidden="true"></span>
@@ -801,13 +830,13 @@
             </span>
           </div>
 
-          <div id="blueprint-tiles-container" class="flex flex-nowrap items-center justify-center gap-1 sm:gap-2 overflow-hidden py-0.5">
+          <div id="blueprint-tiles-container" class="w-full flex flex-nowrap items-center justify-center gap-0.5 sm:gap-2 overflow-hidden py-0.5">
             <!-- Aligned phonetic slots injected dynamically -->
           </div>
         </div>
 
         <!-- TIER 2: LATIN INPUT -->
-        <div class="mb-2 sm:mb-3.5">
+        <div class="mb-2 sm:mb-3.5 w-full overflow-hidden">
           <div class="flex items-center justify-between gap-2 mb-1">
             <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 shrink-0">
               <span class="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true"></span>
@@ -816,20 +845,20 @@
             <span id="soft-error-message" class="text-[10px] sm:text-[11px] font-bold text-amber-400 truncate" role="alert"></span>
           </div>
 
-          <div id="latin-slots-container" class="flex flex-nowrap items-center justify-center gap-1 sm:gap-2 overflow-hidden py-0.5">
+          <div id="latin-slots-container" class="w-full flex flex-nowrap items-center justify-center gap-0.5 sm:gap-2 overflow-hidden py-0.5">
             <!-- Aligned preserved Latin input slots injected dynamically -->
           </div>
         </div>
 
         <!-- TIER 3: REAL-TIME CYRILLIC -->
-        <div class="mb-2 sm:mb-3.5">
+        <div class="mb-2 sm:mb-3.5 w-full overflow-hidden">
           <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5 mb-1">
             <span class="w-1.5 h-1.5 rounded-full bg-white" aria-hidden="true"></span>
             REAL-TIME CYRILLIC
           </span>
 
-          <div class="py-1 sm:py-1.5 px-1 sm:px-2 overflow-hidden">
-            <div id="cyrillic-output-container" class="flex flex-nowrap items-center justify-center gap-1 sm:gap-2 overflow-hidden">
+          <div class="py-1 sm:py-1.5 px-0.5 sm:px-2 overflow-hidden w-full">
+            <div id="cyrillic-output-container" class="w-full flex flex-nowrap items-center justify-center gap-0.5 sm:gap-2 overflow-hidden">
               <!-- Aligned open glowing Cyrillic glyphs injected dynamically -->
             </div>
           </div>
@@ -1557,7 +1586,7 @@
               { en: 'Friendship', phonetic: ['p', 'r', 'ee', 'y', 'ah', 't', 'eh', 'ly', 's', 't', 'v', 'oh'], latinTarget: ['p', 'r', 'i', 'j', 'a', 't', 'e', 'lj', 's', 't', 'v', 'o'], cyrillicTarget: ['п', 'р', 'и', 'ј', 'а', 'т', 'е', 'љ', 'с', 'т', 'в', 'о'] },
               { en: 'Gratitude', phonetic: ['z', 'ah', 'h', 'v', 'ah', 'l', 'n', 'oh', 's', 't'], latinTarget: ['z', 'a', 'h', 'v', 'a', 'l', 'n', 'o', 's', 't'], cyrillicTarget: ['з', 'а', 'х', 'в', 'а', 'л', 'н', 'о', 'с', 'т'] },
               { en: 'Fluency', phonetic: ['t', 'eh', 'ch', 'n', 'oh', 's', 't'], latinTarget: ['t', 'e', 'č', 'n', 'o', 's', 't'], cyrillicTarget: ['т', 'е', 'ч', 'н', 'о', 'с', 'т'] },
-              { en: 'Bridge', phonetic: ['m', 'oh', 's', 't'], latinTarget: ['m', 'o', 's', 't'], cyrillicTarget: ['м', 'о', 'с', 'т'] },
+              { en: 'Miracle', phonetic: ['ch', 'oo', 'd', 'oh'], latinTarget: ['č', 'u', 'd', 'o'], cyrillicTarget: ['ч', 'у', 'д', 'о'] },
               { en: 'Script', phonetic: ['p', 'ee', 's', 'm', 'oh'], latinTarget: ['p', 'i', 's', 'm', 'o'], cyrillicTarget: ['п', 'и', 'с', 'м', 'о'] },
               { en: 'Mastery', phonetic: ['m', 'ah', 'y', 's', 't', 'oh', 'r', 's', 't', 'v', 'oh'], latinTarget: ['m', 'a', 'j', 's', 't', 'o', 'r', 's', 't', 'v', 'o'], cyrillicTarget: ['м', 'а', 'ј', 'с', 'т', 'о', 'р', 'с', 'т', 'в', 'о'] },
               { en: 'Destiny', phonetic: ['s', 'oo', 'd', 'b', 'ee', 'n', 'ah'], latinTarget: ['s', 'u', 'd', 'b', 'i', 'n', 'a'], cyrillicTarget: ['с', 'у', 'д', 'б', 'и', 'н', 'а'] }
@@ -1567,28 +1596,42 @@
       }
     ];
 
-    // Build Level 10 for every World as the largest boss challenge reviewing words from Levels 1-9
+    // Deduplicate levels 1-9 strictly and attach dynamic Boss Level 10 placeholder per world
     const WORLDS = BASE_WORLDS.map((world) => {
-      const reviewWords = [];
-      world.levels.forEach((lvl) => {
-        if (lvl.words[0]) reviewWords.push(lvl.words[0]);
-        if (lvl.words.length > 3) reviewWords.push(lvl.words[lvl.words.length - 1]);
-      });
-      const bossWords = reviewWords.slice(0, 11);
+      const seenEn = new Set();
+      const dedupedLevels = world.levels.map((lvl) => ({
+        ...lvl,
+        words: lvl.words.filter((w) => {
+          const key = w.en.toLowerCase();
+          if (seenEn.has(key)) return false;
+          seenEn.add(key);
+          return true;
+        })
+      }));
       return {
         ...world,
         levels: [
-          ...world.levels,
+          ...dedupedLevels,
           {
             id: 10,
             title: 'Level 10',
-            subtitle: 'World Mastery Boss (Levels 1–9 Review)',
+            subtitle: 'World Mastery Boss (Random Review)',
             isBoss: true,
-            words: bossWords
+            words: [] // Populated randomly on every entry from Levels 1-9
           }
         ]
       };
     });
+
+    function getRandomBossWordsForWorld(world) {
+      const pool = world.levels.slice(0, 9).flatMap((lvl) => lvl.words);
+      const shuffled = [...pool];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      return shuffled.slice(0, Math.min(11, shuffled.length));
+    }
 
     // Persistent Application State
     let state = {
@@ -1600,6 +1643,7 @@
       unlockedLevelsByWorld: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 },
       completedLevelKeys: [], // e.g., ["1-1", "1-2"]
       levelPlayCounts: {}, // e.g., { "1-1": 2 }
+      firstTryMissedByWorld: { 1: [], 2: [], 3: [], 4: [], 5: [] },
       settings: {
         blueprintVisible: true,
         hideBlueprintOnReplay: false,
@@ -1629,6 +1673,7 @@
             ...parsed,
             unlockedLevelsByWorld: { ...state.unlockedLevelsByWorld, ...(parsed.unlockedLevelsByWorld || {}) },
             levelPlayCounts: { ...state.levelPlayCounts, ...(parsed.levelPlayCounts || {}) },
+            firstTryMissedByWorld: { ...state.firstTryMissedByWorld, ...(parsed.firstTryMissedByWorld || {}) },
             settings: { ...state.settings, ...(parsed.settings || {}) },
             stats: { ...state.stats, ...(parsed.stats || {}) },
             completedLevelKeys: Array.isArray(parsed.completedLevelKeys) ? parsed.completedLevelKeys : []
@@ -1653,13 +1698,16 @@
     let currentWorldIndex = 0;
     let currentLevelIndex = 0;
     let currentWordIndex = 0;
+    let activeSessionWords = [];
+    let isMistakeReviewMode = false;
     let levelWordStates = []; // Array of { entries: string[], hadError: boolean, usedJoker: boolean, completed: boolean }
     let returnScreenFromOverlay = 'start';
     let errorClearTimer = null;
+    let pointsDeltaTimer = null;
     let isComposing = false;
     let activeMobileInput = null;
-    let pendingBaseCharTimer = null;
-    let pendingBaseChar = null;
+    let lastHandledInputSig = '';
+    let lastHandledInputTime = 0;
 
     // Cyrillic-to-Latin fallback map so even if a user inserts Cyrillic via WIN+V / macOS / Linux picker, it translates cleanly
     const CYRILLIC_TO_LATIN_MAP = {
@@ -1677,10 +1725,43 @@
       return getActiveWorld().levels[currentLevelIndex];
     }
     function getActiveWordBank() {
-      return getActiveLevel().words;
+      return activeSessionWords;
     }
     function getLevelKey(worldId, levelId) {
       return `${worldId}-${levelId}`;
+    }
+
+    function getWordUid(word) {
+      return `${word.en}|${word.latinTarget.join('')}`;
+    }
+
+    function recordFirstTryMiss(worldId, word) {
+      if (!state.firstTryMissedByWorld[worldId]) {
+        state.firstTryMissedByWorld[worldId] = [];
+      }
+      const uid = getWordUid(word);
+      const exists = state.firstTryMissedByWorld[worldId].some((w) => getWordUid(w) === uid);
+      if (!exists) {
+        state.firstTryMissedByWorld[worldId].push({
+          en: word.en,
+          phonetic: [...word.phonetic],
+          latinTarget: [...word.latinTarget],
+          cyrillicTarget: [...word.cyrillicTarget]
+        });
+        saveState();
+      }
+    }
+
+    function clearFirstTryMiss(worldId, word) {
+      if (!state.firstTryMissedByWorld[worldId]) return;
+      const uid = getWordUid(word);
+      const before = state.firstTryMissedByWorld[worldId].length;
+      state.firstTryMissedByWorld[worldId] = state.firstTryMissedByWorld[worldId].filter(
+        (w) => getWordUid(w) !== uid
+      );
+      if (state.firstTryMissedByWorld[worldId].length !== before) {
+        saveState();
+      }
     }
 
     // Screen Views
@@ -1695,6 +1776,7 @@
 
     // UI References
     const srAnnouncer = document.getElementById('sr-announcer');
+    const startLogoBtn = document.getElementById('start-logo-btn');
     const startPointsCount = document.getElementById('start-points-count');
     const startJokersCount = document.getElementById('start-jokers-count');
     const startStoreBadge = document.getElementById('start-store-badge');
@@ -1714,6 +1796,8 @@
     const settingColorblindToggle = document.getElementById('setting-colorblind-toggle');
     const settingDyslexiaToggle = document.getElementById('setting-dyslexia-toggle');
 
+    const worldsMistakeReviewContainer = document.getElementById('worlds-mistake-review-container');
+    const worldsMistakeButtons = document.getElementById('worlds-mistake-buttons');
     const worldsListContainer = document.getElementById('worlds-list-container');
     const levelsWorldTitle = document.getElementById('levels-world-title');
     const levelsWorldSubtitle = document.getElementById('levels-world-subtitle');
@@ -1722,6 +1806,7 @@
     const levelsPathSvg = document.getElementById('levels-path-svg');
 
     const activeLevelTitle = document.getElementById('active-level-title');
+    const levelBackToPathBtn = document.getElementById('level-back-to-path-btn');
     const useJokerBtn = document.getElementById('use-joker-btn');
     const levelJokerCount = document.getElementById('level-joker-count');
     const levelTutorialModal = document.getElementById('level-tutorial-modal');
@@ -1775,17 +1860,16 @@
       }, 30);
     }
 
+    // Speak out loud ONLY the word inside the double quotation marks
     function speakPromptAloud() {
       const word = getActiveWordBank()[currentWordIndex];
-      const ws = levelWordStates[currentWordIndex];
-      const textToSpeak = ws && ws.completed
-        ? `English: ${word.en}. Serbian: ${word.latinTarget.join('')}.`
-        : `English prompt: ${word.en}. Phonetic blueprint: ${word.phonetic.join(' ')}.`;
-      announceForScreenReader(textToSpeak);
+      if (!word) return;
+      const wordOnly = word.en;
+      announceForScreenReader(wordOnly);
       try {
         if ('speechSynthesis' in window) {
           window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(textToSpeak);
+          const utter = new SpeechSynthesisUtterance(wordOnly);
           utter.lang = 'en-US';
           window.speechSynthesis.speak(utter);
         }
@@ -1794,7 +1878,7 @@
       }
     }
 
-    // Web Audio API Synthesizer for Loud, Clear Feedback Chimes
+    // Web Audio API Synthesizer with Gentle, Encouraging Audio Cues
     let audioCtx = null;
     let masterCompressor = null;
     function playChime(type) {
@@ -1832,13 +1916,17 @@
           osc.start(now);
           osc.stop(now + 0.095);
         } else if (type === 'error') {
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(200, now);
-          osc.frequency.exponentialRampToValueAtTime(140, now + 0.18);
-          gain.gain.setValueAtTime(0.36, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          // Warm, gentle marimba-like soft double-note (E4 -> D4) — calm & non-demotivating
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(329.63, now);
+          osc.frequency.setValueAtTime(293.66, now + 0.09);
+          gain.gain.setValueAtTime(0.01, now);
+          gain.gain.linearRampToValueAtTime(0.28, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.08, now + 0.085);
+          gain.gain.linearRampToValueAtTime(0.24, now + 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
           osc.start(now);
-          osc.stop(now + 0.21);
+          osc.stop(now + 0.25);
         } else if (type === 'complete') {
           osc.type = 'triangle';
           osc.frequency.setValueAtTime(523.25, now);
@@ -1874,6 +1962,17 @@
         // Ignore audio policy errors
       }
     }
+
+    function hidePointsDelta() {
+      if (pointsDeltaTimer) {
+        clearTimeout(pointsDeltaTimer);
+        pointsDeltaTimer = null;
+      }
+      pointsDeltaBadge.classList.add('hidden');
+      pointsDeltaBadge.classList.remove('animate-float-points');
+    }
+
+    pointsDeltaBadge.addEventListener('animationend', hidePointsDelta);
 
     function applyToggleButtonStyle(btn, isOn) {
       if (!btn) return;
@@ -1974,6 +2073,7 @@
 
     // Switch active screen
     function showScreen(screenName, returnTarget = 'start') {
+      hidePointsDelta();
       [startView, worldsView, levelsView, storeView, statsView, settingsView, creditsView, levelView].forEach((el) => {
         el.classList.add('hidden');
       });
@@ -2008,13 +2108,53 @@
         creditsView.classList.remove('hidden');
       } else if (screenName === 'level') {
         levelView.classList.remove('hidden');
+        const word = getActiveWordBank()[currentWordIndex];
+        if (word) adjustResponsiveSlotSizing(word.latinTarget.length);
         renderAllTiers();
+        updateMobileTapHintVisibility();
       }
     }
 
-    // Render 5 Worlds Selection Cards
+    // Render 5 Worlds Selection Cards + Temporary First-Try Mistake Review Banner at Top
     function renderWorldsList() {
       worldsListContainer.innerHTML = '';
+      worldsMistakeButtons.innerHTML = '';
+
+      // Check if any world has at least one word not accurate on the first try
+      let totalMissedAcrossWorlds = 0;
+      WORLDS.forEach((world, wIdx) => {
+        const missedList = state.firstTryMissedByWorld[world.id] || [];
+        if (missedList.length > 0) {
+          totalMissedAcrossWorlds += missedList.length;
+          const reviewBtn = document.createElement('button');
+          reviewBtn.type = 'button';
+          reviewBtn.className =
+            'w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#12151c] hover:bg-amber-500/15 border border-amber-500/40 hover:border-amber-400 text-left transition cursor-pointer';
+          reviewBtn.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-xs sm:text-sm font-bold text-white truncate">${world.title}</div>
+              <div class="text-[11px] font-mono text-amber-300">
+                ${missedList.length} ${missedList.length === 1 ? 'word' : 'words'} missed on first try
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-amber-500 text-gray-950 font-extrabold text-xs shrink-0">
+              Practice →
+            </span>
+          `;
+          reviewBtn.addEventListener('click', () => {
+            openMistakeReviewSession(wIdx);
+          });
+          worldsMistakeButtons.appendChild(reviewBtn);
+        }
+      });
+
+      // Strictly hide the temporary element when 0 first-try errors remain; show when >= 1 exists
+      if (totalMissedAcrossWorlds > 0) {
+        worldsMistakeReviewContainer.classList.remove('hidden');
+      } else {
+        worldsMistakeReviewContainer.classList.add('hidden');
+      }
+
       WORLDS.forEach((world, wIdx) => {
         const isUnlocked = world.id <= state.unlockedWorlds;
         const completedInWorld = world.levels.filter((l) =>
@@ -2054,7 +2194,7 @@
       });
     }
 
-    // Render 10 Levels on a Winding Bottom-to-Top Path
+    // Render 10 Levels on a Winding Bottom-to-Top Path (Boss Level 10 is Squared!)
     function renderLevelsPath() {
       const world = getActiveWorld();
       levelsWorldTitle.textContent = world.title;
@@ -2075,6 +2215,8 @@
         const isUnlocked = idx < unlockedCount;
         const isCompleted = state.completedLevelKeys.includes(key);
         const isNextFrontier = isUnlocked && !isCompleted;
+        const shapeClass = lvl.isBoss ? 'rounded-2xl' : 'rounded-full';
+        const wordCountLabel = lvl.isBoss ? '11 random words' : `${lvl.words.length} words`;
 
         const row = document.createElement('div');
         row.id = `level-node-row-${lvl.id}`;
@@ -2085,13 +2227,13 @@
         nodeBtn.disabled = !isUnlocked;
 
         let btnClasses =
-          'level-path-node w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center font-extrabold transition-all border-b-4 relative ';
+          `level-path-node w-20 h-20 sm:w-24 sm:h-24 ${shapeClass} flex flex-col items-center justify-center font-extrabold transition-all border-b-4 relative `;
 
         if (isCompleted) {
           btnClasses +=
             'bg-gradient-to-br from-emerald-500 to-teal-600 border-emerald-800 text-white shadow-xl shadow-emerald-500/25 hover:scale-105 cursor-pointer';
           nodeBtn.innerHTML = `
-            <span class="text-xl sm:text-2xl leading-none">✓</span>
+            <span class="text-xl sm:text-2xl leading-none">${lvl.isBoss ? '👑' : '✓'}</span>
             <span class="text-xs font-mono mt-1">LVL ${lvl.id}</span>
           `;
         } else if (isNextFrontier) {
@@ -2106,7 +2248,7 @@
           btnClasses +=
             'bg-[#1a1f2b] border-gray-900 text-gray-500 border-2 border-gray-800 cursor-not-allowed opacity-75';
           nodeBtn.innerHTML = `
-            <span class="text-lg leading-none">🔒</span>
+            <span class="text-lg leading-none">${lvl.isBoss ? '👑' : '🔒'}</span>
             <span class="text-xs font-mono mt-1">LVL ${lvl.id}</span>
           `;
         }
@@ -2131,7 +2273,7 @@
           <div class="text-xs font-bold ${isUnlocked ? 'text-white' : 'text-gray-500'}">${lvl.title}: ${lvl.subtitle}</div>
           <div class="flex items-center justify-center gap-2 mt-0.5">
             ${statusBadge}
-            <span class="text-[10px] font-mono text-gray-400">· ${lvl.words.length} words</span>
+            <span class="text-[10px] font-mono text-gray-400">· ${wordCountLabel}</span>
           </div>
         `;
 
@@ -2195,11 +2337,47 @@
       `;
     }
 
+    // Launch a focused First-Try Mistake Review Session for a specific World
+    function openMistakeReviewSession(worldIdx) {
+      currentWorldIndex = worldIdx;
+      currentLevelIndex = 0;
+      currentWordIndex = 0;
+      isMistakeReviewMode = true;
+
+      const world = getActiveWorld();
+      const missedWords = (state.firstTryMissedByWorld[world.id] || []).map((w) => ({
+        en: w.en,
+        phonetic: [...w.phonetic],
+        latinTarget: [...w.latinTarget],
+        cyrillicTarget: [...w.cyrillicTarget]
+      }));
+
+      if (missedWords.length === 0) {
+        showScreen('worlds');
+        return;
+      }
+
+      activeSessionWords = missedWords;
+      levelWordStates = activeSessionWords.map((w) => ({
+        entries: new Array(w.latinTarget.length).fill(''),
+        hadError: false,
+        usedJoker: false,
+        completed: false
+      }));
+
+      activeLevelTitle.textContent = `W${world.id} · Mistake Review`;
+      levelBackToPathBtn.textContent = '← Worlds';
+      showScreen('level');
+      selectWordInLevel(0, false);
+      updateMobileTapHintVisibility();
+    }
+
     // Launch a specific Level inside a World
     function openLevel(worldIdx, levelIdx) {
       currentWorldIndex = worldIdx;
       currentLevelIndex = levelIdx;
       currentWordIndex = 0;
+      isMistakeReviewMode = false;
 
       const world = getActiveWorld();
       const level = getActiveLevel();
@@ -2213,8 +2391,11 @@
       }
       saveState();
 
+      // Boss Level 10 generates a fresh random set of words from Levels 1-9 every time!
+      activeSessionWords = level.isBoss ? getRandomBossWordsForWorld(world) : level.words;
+
       // Initialize per-word states so players can switch freely between words in the level
-      levelWordStates = level.words.map((w) => ({
+      levelWordStates = activeSessionWords.map((w) => ({
         entries: new Array(w.latinTarget.length).fill(''),
         hadError: false,
         usedJoker: false,
@@ -2222,18 +2403,9 @@
       }));
 
       activeLevelTitle.textContent = `W${world.id} · ${level.title}`;
+      levelBackToPathBtn.textContent = '← Levels';
       showScreen('level');
       selectWordInLevel(0, false);
-
-      // One-time mobile "Press anywhere" hint
-      const isTouchOrMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768;
-      if (isTouchOrMobile && !state.mobileHintShown) {
-        mobileTapHint.classList.remove('hidden');
-        state.mobileHintShown = true;
-        saveState();
-      } else {
-        mobileTapHint.classList.add('hidden');
-      }
 
       // First-time level element explanation overlay
       if (state.settings.showLevelExplanation) {
@@ -2242,35 +2414,61 @@
         saveState();
         syncGlobalUI();
       } else {
-        focusMobileBridge();
+        updateMobileTapHintVisibility();
       }
     }
 
     function showPointsDelta(amount, labelOverride = null) {
+      hidePointsDelta();
       pointsDeltaBadge.textContent = labelOverride || `+${amount}`;
-      pointsDeltaBadge.classList.remove('hidden', 'animate-float-points');
+      pointsDeltaBadge.classList.remove('hidden');
       void pointsDeltaBadge.offsetWidth;
       pointsDeltaBadge.classList.add('animate-float-points');
+      pointsDeltaTimer = setTimeout(hidePointsDelta, 1550);
     }
 
     /**
-     * Dynamically scales slot width so long words (8-13 slots) fit cleanly
-     * on narrow mobile screens without overflowing or cutting off characters.
+     * Dynamically scales slot width and font size based on the actual inner card width
+     * so long words (10-13 slots) ALWAYS fit cleanly within the card on any mobile screen.
      */
     function adjustResponsiveSlotSizing(slotCount) {
-      const cardInnerWidth = Math.min(window.innerWidth - 28, 720);
-      const gapPx = window.innerWidth < 640 ? 4 : 8;
-      const availableForSlots = cardInnerWidth - gapPx * Math.max(0, slotCount - 1);
+      const viewportW = document.documentElement.clientWidth || window.innerWidth;
+      const cardElWidth = interactiveCard && interactiveCard.clientWidth > 0
+        ? interactiveCard.clientWidth
+        : Math.min(viewportW - 16, 720);
+      const innerPadding = viewportW < 640 ? 20 : 44; // account for p-2 / p-5 + border
+      const gapPx = viewportW < 640 ? 2 : 8;
+      const availableForSlots = Math.max(180, cardElWidth - innerPadding - gapPx * Math.max(0, slotCount - 1));
       const idealPx = Math.floor(availableForSlots / Math.max(1, slotCount));
-      const clampedPx = Math.max(24, Math.min(56, idealPx));
+      const clampedPx = Math.max(16, Math.min(56, idealPx));
+
       document.documentElement.style.setProperty('--slot-w', `${clampedPx}px`);
-      document.documentElement.style.setProperty('--slot-font', `${Math.max(13, Math.min(20, Math.floor(clampedPx * 0.44)))}px`);
-      document.documentElement.style.setProperty('--cyr-font', `${Math.max(20, Math.min(38, Math.floor(clampedPx * 0.72)))}px`);
+      document.documentElement.style.setProperty('--slot-font', `${Math.max(11, Math.min(20, Math.floor(clampedPx * 0.45)))}px`);
+      document.documentElement.style.setProperty('--bp-font', `${Math.max(8, Math.min(14, Math.floor(clampedPx * 0.31)))}px`);
+      document.documentElement.style.setProperty('--cyr-font', `${Math.max(15, Math.min(38, Math.floor(clampedPx * 0.72)))}px`);
     }
 
     /**
-     * Recreates the hidden mobile keyboard <input> on every word switch
-     * with autocomplete="new-password" to eliminate Android/iOS predictive keyboard buffering lag.
+     * Shows "Press anywhere on the card to start typing" on mobile whenever the
+     * mobile keyboard is NOT currently active/focused and the current word needs input.
+     */
+    function updateMobileTapHintVisibility() {
+      const isMobileViewport = window.innerWidth <= 820 || navigator.maxTouchPoints > 0;
+      const isLevelOpen = !levelView.classList.contains('hidden');
+      const isModalOpen = !levelTutorialModal.classList.contains('hidden') || !sessionCompleteModal.classList.contains('hidden');
+      const isKeyboardOpen = activeMobileInput && document.activeElement === activeMobileInput;
+
+      if (isMobileViewport && isLevelOpen && !isModalOpen && !isKeyboardOpen && !isCurrentWordComplete()) {
+        mobileTapHint.classList.remove('hidden');
+      } else {
+        mobileTapHint.classList.add('hidden');
+      }
+    }
+
+    /**
+     * Recreates the hidden mobile keyboard <input> on every word switch.
+     * Supports predictive text ("Texterkennung" / IME composition) immediately
+     * without waiting for blur or requiring an extra tap on the screen.
      */
     function recreateMobileKeyboardInput(shouldFocus = false) {
       const wasFocused = shouldFocus || (document.activeElement && document.activeElement === activeMobileInput);
@@ -2286,37 +2484,59 @@
       input.setAttribute('aria-label', 'Serbian Latin transliteration input');
       input.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;margin:0;pointer-events:none;z-index:-1;';
 
+      input.addEventListener('focus', () => {
+        mobileTapHint.classList.add('hidden');
+      });
+
+      input.addEventListener('blur', () => {
+        isComposing = false;
+        setTimeout(updateMobileTapHintVisibility, 60);
+      });
+
       input.addEventListener('compositionstart', () => {
         isComposing = true;
       });
 
-      input.addEventListener('compositionend', () => {
+      input.addEventListener('compositionupdate', (e) => {
+        if (e.data) {
+          input.value = '';
+          handleDeduplicatedIncoming(e.data);
+        }
+      });
+
+      input.addEventListener('compositionend', (e) => {
         isComposing = false;
-        const val = input.value;
+        const val = e.data || input.value;
         input.value = '';
-        if (val) processIncomingString(val);
+        if (val) handleDeduplicatedIncoming(val);
       });
 
       input.addEventListener('beforeinput', (e) => {
-        if (e.inputType === 'insertText' && e.data) {
+        if (
+          (e.inputType === 'insertText' ||
+            e.inputType === 'insertCompositionText' ||
+            e.inputType === 'insertReplacementText') &&
+          e.data
+        ) {
           e.preventDefault();
           input.value = '';
-          processIncomingString(e.data);
+          handleDeduplicatedIncoming(e.data);
         }
       });
 
       input.addEventListener('input', () => {
-        if (isComposing) return;
+        // Always process immediately even if isComposing is true (Android/iOS Texterkennung)
         const val = input.value;
         input.value = '';
-        if (val) processIncomingString(val);
+        isComposing = false;
+        if (val) handleDeduplicatedIncoming(val);
       });
 
       input.addEventListener('paste', (e) => {
         e.preventDefault();
         const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || '';
         input.value = '';
-        if (pasted) processIncomingString(pasted);
+        if (pasted) handleDeduplicatedIncoming(pasted);
       });
 
       input.addEventListener('keydown', (e) => {
@@ -2338,6 +2558,17 @@
           activeMobileInput.focus();
         }
       }
+      updateMobileTapHintVisibility();
+    }
+
+    function handleDeduplicatedIncoming(rawText) {
+      const now = performance.now();
+      if (rawText === lastHandledInputSig && now - lastHandledInputTime < 35) {
+        return;
+      }
+      lastHandledInputSig = rawText;
+      lastHandledInputTime = now;
+      processIncomingString(rawText);
     }
 
     function focusMobileBridge() {
@@ -2383,7 +2614,7 @@
 
       recreateMobileKeyboardInput(keepFocus);
       renderAllTiers();
-      announceForScreenReader(`Word ${index + 1} of ${bank.length}: ${word.en}`);
+      announceForScreenReader(word.en);
     }
 
     function renderWordSwitcherPills() {
@@ -2425,6 +2656,8 @@
       const cbMode = state.settings.colorblindMode;
       const dyslexiaMode = state.settings.dyslexiaMode;
 
+      adjustResponsiveSlotSizing(word.latinTarget.length);
+
       const solvedWordsCount = levelWordStates.filter((item) => item.completed).length;
       wordProgressIndicator.textContent = `Solved ${solvedWordsCount} / ${bank.length}`;
 
@@ -2441,7 +2674,7 @@
         tile.id = `blueprint-tile-${idx}`;
         tile.setAttribute('aria-label', `Phoneme ${idx + 1}: ${phoneme}`);
         tile.className =
-          `aligned-slot-width blueprint-slot-height rounded-xl border font-mono font-semibold text-xs sm:text-sm flex items-center justify-center transition-all duration-200 ${altTint} ` +
+          `aligned-slot-width blueprint-slot-height rounded-lg sm:rounded-xl border font-mono font-semibold flex items-center justify-center transition-all duration-200 leading-none ${altTint} ` +
           (isSolved
             ? 'bg-blue-950/50 border-blue-500/70 text-blue-200'
             : isCurrent
@@ -2470,10 +2703,10 @@
         );
 
         let boxClasses =
-          'aligned-slot-width input-slot-height rounded-xl border-2 font-mono font-bold flex flex-col items-center justify-center leading-none transition-all duration-200 cursor-pointer relative ';
+          'aligned-slot-width input-slot-height rounded-lg sm:rounded-xl border-2 font-mono font-bold flex flex-col items-center justify-center leading-none transition-all duration-200 cursor-pointer relative ';
 
         const underBadgeHTML = (isDigraph && !isSolved)
-          ? `<span class="mt-0.5 text-[9px] sm:text-[10px] font-extrabold leading-none tracking-tight ${cbMode ? 'text-[#56B4E9]' : 'text-blue-300'} pointer-events-none">2x</span>`
+          ? `<span class="mt-0.5 text-[8px] sm:text-[10px] font-extrabold leading-none tracking-tight ${cbMode ? 'text-[#56B4E9]' : 'text-blue-300'} pointer-events-none">2x</span>`
           : '';
 
         if (isSolved) {
@@ -2541,7 +2774,7 @@
         : 'px-3 py-1.5 sm:py-2 rounded-xl font-semibold text-xs sm:text-sm bg-[#12151c] hover:bg-gray-800 text-gray-300 hover:text-white border border-gray-700/80 transition cursor-pointer';
 
       if (areAllWordsInLevelComplete()) {
-        nextWordBtn.textContent = 'Finish Level';
+        nextWordBtn.textContent = isMistakeReviewMode ? 'Finish Review' : 'Finish Level';
         nextWordBtn.className =
           'flex-1 sm:flex-initial px-4 sm:px-5 py-1.5 sm:py-2 rounded-xl font-extrabold text-xs sm:text-sm transition-all duration-200 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-gray-950 shadow-lg shadow-emerald-500/25 cursor-pointer';
       } else if (isCurrentWordComplete()) {
@@ -2566,8 +2799,12 @@
     function triggerSoftError(slotIdx) {
       playChime('error');
 
+      const world = getActiveWorld();
+      const word = getActiveWordBank()[currentWordIndex];
       const ws = levelWordStates[currentWordIndex];
       ws.hadError = true;
+      recordFirstTryMiss(world.id, word);
+
       state.streak = 0;
       streakCountEl.textContent = '0';
       saveState();
@@ -2591,7 +2828,7 @@
           slotBox.classList.add('border-amber-400', 'bg-amber-950/35', 'amber-error-glow', 'animate-shake-soft');
         }
         // Non-color indicator: explicit "!" badge inside slot
-        slotBox.innerHTML = `<span class="text-base sm:text-lg font-extrabold ${cbMode ? 'text-[#E69F00]' : 'text-amber-300'}">!</span>`;
+        slotBox.innerHTML = `<span class="text-sm sm:text-lg font-extrabold ${cbMode ? 'text-[#E69F00]' : 'text-amber-300'}">!</span>`;
       }
       if (blueprintTile && state.settings.blueprintVisible) {
         blueprintTile.classList.add(cbMode ? 'border-[#D55E00]' : 'border-amber-400', 'text-amber-200');
@@ -2608,10 +2845,17 @@
       if (ws.completed) return;
       ws.completed = true;
 
+      const world = getActiveWorld();
+      const word = getActiveWordBank()[currentWordIndex];
+
       state.stats.totalWordsCompleted += 1;
       const isInstantCorrect = !ws.hadError && !ws.usedJoker;
       if (isInstantCorrect) {
         state.stats.totalWordsInstantCorrect += 1;
+        // Remove from first-try missed list once solved cleanly on first try!
+        clearFirstTryMiss(world.id, word);
+      } else {
+        recordFirstTryMiss(world.id, word);
       }
 
       let earned = ws.usedJoker ? 0 : (ws.hadError ? 50 : 100);
@@ -2689,6 +2933,8 @@
 
           saveState();
           renderAllTiers();
+          // Force an immediate animation frame paint so mobile predictive text ("Texterkennung") updates visually right away
+          requestAnimationFrame(() => renderAllTiers());
         } else {
           triggerSoftError(activeIdx);
           break;
@@ -2719,6 +2965,41 @@
       const world = getActiveWorld();
       const level = getActiveLevel();
       const bank = getActiveWordBank();
+
+      if (isMistakeReviewMode) {
+        const instantCount = levelWordStates.filter((ws) => !ws.hadError && !ws.usedJoker).length;
+        const remainingMisses = (state.firstTryMissedByWorld[world.id] || []).length;
+        if (instantCount === bank.length && bank.length > 0) {
+          state.points += 500;
+          showPointsDelta(500);
+          playChime('perfect');
+          modalTitle.textContent = 'Mistake Review Cleared!';
+          modalSubtitle.textContent =
+            remainingMisses === 0
+              ? `All first-try mistakes in ${world.title} have been mastered!`
+              : `${remainingMisses} word(s) still need a clean first-try solve.`;
+          perfectRunBanner.classList.remove('hidden');
+        } else {
+          modalTitle.textContent = 'Review Session Finished';
+          modalSubtitle.textContent =
+            remainingMisses === 0
+              ? `All first-try mistakes in ${world.title} have been mastered!`
+              : `${remainingMisses} word(s) still need a clean first-try solve.`;
+          perfectRunBanner.classList.add('hidden');
+        }
+
+        saveState();
+        syncGlobalUI();
+
+        modalInstantCorrect.textContent = `${instantCount} / ${bank.length}`;
+        modalPoints.textContent = state.points;
+        modalStreak.textContent = state.streak;
+
+        modalNextLevelBtn.textContent = remainingMisses > 0 ? 'Retry Remaining Mistakes' : 'Back to Select a World';
+        sessionCompleteModal.classList.remove('hidden');
+        return;
+      }
+
       const key = getLevelKey(world.id, level.id);
 
       if (!state.completedLevelKeys.includes(key)) {
@@ -2765,6 +3046,23 @@
       sessionCompleteModal.classList.remove('hidden');
       announceForScreenReader(`Level completed. ${instantCount} of ${bank.length} words instantly correct.`);
     }
+
+    // Start Screen Logo Easter Egg: toggles between Cyrillic "Љ" and Latin "Lj"
+    startLogoBtn.addEventListener('click', () => {
+      const isCurrentlyCyrillic = startLogoBtn.textContent.trim() === 'Љ';
+      const nextText = isCurrentlyCyrillic ? 'Lj' : 'Љ';
+      startLogoBtn.textContent = nextText;
+      startLogoBtn.setAttribute(
+        'aria-label',
+        isCurrentlyCyrillic
+          ? 'ScriptBridge Logo: currently Latin Lj. Click to switch to Cyrillic Љ.'
+          : 'ScriptBridge Logo: currently Cyrillic Љ. Click to switch to Latin Lj.'
+      );
+      startLogoBtn.classList.remove('animate-pop-in');
+      void startLogoBtn.offsetWidth;
+      startLogoBtn.classList.add('animate-pop-in');
+      playChime('tick');
+    });
 
     // Joker Button: Uses 1 Joker if available; if 0 left, opens Store without losing level progress!
     useJokerBtn.addEventListener('click', (e) => {
@@ -2891,6 +3189,7 @@
     // Dismiss First-Time Level Explanation Modal
     dismissTutorialBtn.addEventListener('click', () => {
       levelTutorialModal.classList.add('hidden');
+      updateMobileTapHintVisibility();
       focusMobileBridge();
     });
 
@@ -2922,7 +3221,9 @@
     document.getElementById('levels-back-btn').addEventListener('click', () => showScreen('worlds'));
     document.getElementById('stats-back-btn').addEventListener('click', () => showScreen('start'));
     document.getElementById('credits-back-btn').addEventListener('click', () => showScreen('start'));
-    document.getElementById('level-back-to-path-btn').addEventListener('click', () => showScreen('levels'));
+    levelBackToPathBtn.addEventListener('click', () => {
+      showScreen(isMistakeReviewMode ? 'worlds' : 'levels');
+    });
 
     // In-Level Settings Gear & Return to Level without losing progress
     document.getElementById('in-level-settings-btn').addEventListener('click', () => showScreen('settings', 'level'));
@@ -2945,6 +3246,7 @@
       if (!levelView.classList.contains('hidden')) {
         const word = getActiveWordBank()[currentWordIndex];
         if (word) adjustResponsiveSlotSizing(word.latinTarget.length);
+        updateMobileTapHintVisibility();
       }
     });
 
@@ -2962,6 +3264,16 @@
     // Post-Level Modal Actions: Next Level, Back to Levels, Replay level
     modalNextLevelBtn.addEventListener('click', () => {
       sessionCompleteModal.classList.add('hidden');
+      if (isMistakeReviewMode) {
+        const remaining = (state.firstTryMissedByWorld[getActiveWorld().id] || []).length;
+        if (remaining > 0) {
+          openMistakeReviewSession(currentWorldIndex);
+        } else {
+          showScreen('worlds');
+        }
+        return;
+      }
+
       const world = getActiveWorld();
       if (currentLevelIndex + 1 < world.levels.length) {
         openLevel(currentWorldIndex, currentLevelIndex + 1);
@@ -2974,12 +3286,16 @@
 
     modalLevelsBtn.addEventListener('click', () => {
       sessionCompleteModal.classList.add('hidden');
-      showScreen('levels');
+      showScreen(isMistakeReviewMode ? 'worlds' : 'levels');
     });
 
     restartSessionBtn.addEventListener('click', () => {
       sessionCompleteModal.classList.add('hidden');
-      openLevel(currentWorldIndex, currentLevelIndex);
+      if (isMistakeReviewMode) {
+        openMistakeReviewSession(currentWorldIndex);
+      } else {
+        openLevel(currentWorldIndex, currentLevelIndex);
+      }
     });
 
     // Initialize on Start Screen
